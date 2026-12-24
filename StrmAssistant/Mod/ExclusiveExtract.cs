@@ -182,7 +182,7 @@ namespace StrmAssistant.Mod
         [HarmonyPrefix]
         private static bool GetInputArgumentPrefix(ref string input, MediaProtocol protocol, ref string __result)
         {
-            if (protocol == MediaProtocol.Http)
+            if (ExclusiveItem.Value != 0 && protocol == MediaProtocol.Http)
             {
                 __result = string.Format(CultureInfo.InvariantCulture, "\"{0}\"", input);
                 return false;
@@ -235,7 +235,7 @@ namespace StrmAssistant.Mod
         [HarmonyFinalizer]
         private static void RunFfProcessFinalizer(Task __result, Exception __exception)
         {
-            if (__result.IsCanceled || __result.IsFaulted) return;
+            if (__exception != null || __result == null || __result.IsCanceled || __result.IsFaulted) return;
 
             if (ExclusiveItem.Value == 0) return;
 
@@ -244,8 +244,8 @@ namespace StrmAssistant.Mod
             if (result != null)
             {
                 var traverseResult = Traverse.Create(result);
-                var standardOutput = traverseResult.Property("StandardOutput").GetValue().ToString();
-                var standardError = traverseResult.Property("StandardError").GetValue().ToString();
+                var standardOutput = traverseResult.Property("StandardOutput").GetValue()?.ToString();
+                var standardError = traverseResult.Property("StandardError").GetValue()?.ToString();
 
                 if (standardOutput != null && standardError != null)
                 {

@@ -1,4 +1,3 @@
-using HarmonyLib;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Entities;
@@ -12,7 +11,6 @@ using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Serialization;
-using StrmAssistant.Mod;
 using StrmAssistant.Options;
 using StrmAssistant.Properties;
 using System;
@@ -33,9 +31,6 @@ namespace StrmAssistant.Common
         private readonly IItemRepository _itemRepository;
         private readonly ILogger _logger;
 
-        private static readonly PatchTracker PatchTracker =
-            new PatchTracker(typeof(FingerprintApi),
-                Plugin.Instance.IsModSupported ? PatchApproach.Harmony : PatchApproach.Reflection);
         private readonly object _audioFingerprintManager;
         private readonly MethodInfo _createTitleFingerprint;
         private readonly MethodInfo _getAllFingerprintFilesForSeason;
@@ -80,13 +75,15 @@ namespace StrmAssistant.Common
                         typeof(Episode), typeof(LibraryOptions), typeof(IDirectoryService),
                         typeof(CancellationToken)
                     }, null);
+                var seasonFingerprintInfoType = embyProviders.GetType("Emby.Providers.Markers.SeasonFingerprintInfo");
                 _getAllFingerprintFilesForSeason = audioFingerprintManager.GetMethod("GetAllFingerprintFilesForSeason",
-                    BindingFlags.Public | BindingFlags.Instance);
+                    new[] { typeof(Season), typeof(Episode[]), typeof(LibraryOptions),
+                        typeof(IDirectoryService), typeof(CancellationToken) });
                 _updateSequencesForSeason = audioFingerprintManager.GetMethod("UpdateSequencesForSeason",
-                    BindingFlags.Public | BindingFlags.Instance);
+                    new[] { typeof(Season), seasonFingerprintInfoType, typeof(Episode), typeof(LibraryOptions),
+                        typeof(IDirectoryService), typeof(CancellationToken) });
                 _timeoutMs = audioFingerprintManager.GetField("TimeoutMs",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
-
+                    BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
                 PatchTimeout(Plugin.Instance.MainOptionsStore.GetOptions().GeneralOptions.MaxConcurrentCount);
             }
             catch (Exception e)
@@ -99,44 +96,19 @@ namespace StrmAssistant.Common
             }
 
             if (_audioFingerprintManager is null || _createTitleFingerprint is null ||
-                _getAllFingerprintFilesForSeason is null || _updateSequencesForSeason is null || _timeoutMs is null)
+                _getAllFingerprintFilesForSeason is null || _updateSequencesForSeason is null)
             {
-                _logger.Warn($"{PatchTracker.PatchType.Name} Init Failed");
-                PatchTracker.FallbackPatchApproach = PatchApproach.None;
-            }
-            else if (Plugin.Instance.IsModSupported)
-            {
-                PatchManager.ReversePatch(PatchTracker, _createTitleFingerprint, nameof(CreateTitleFingerprintStub));
-                PatchManager.ReversePatch(PatchTracker, _getAllFingerprintFilesForSeason,
-                    nameof(GetAllFingerprintFilesForSeasonStub));
-                PatchManager.ReversePatch(PatchTracker, _updateSequencesForSeason,
-                    nameof(UpdateSequencesForSeasonStub));
+                _logger.Warn($"{nameof(FingerprintApi)} Init Failed");
             }
         }
-
-#pragma warning disable CS1998
-        [HarmonyReversePatch]
-        private static async Task<Tuple<string, bool>> CreateTitleFingerprintStub(object instance, Episode item,
-            LibraryOptions libraryOptions, IDirectoryService directoryService, CancellationToken cancellationToken) =>
-            throw new NotImplementedException();
-#pragma warning restore CS1998
 
         public Task<Tuple<string, bool>> CreateTitleFingerprint(Episode item, IDirectoryService directoryService,
             CancellationToken cancellationToken)
         {
             var libraryOptions = _libraryManager.GetLibraryOptions(item);
 
-            switch (PatchTracker.FallbackPatchApproach)
-            {
-                case PatchApproach.Harmony:
-                    return CreateTitleFingerprintStub(_audioFingerprintManager, item, libraryOptions, directoryService,
-                        cancellationToken);
-                case PatchApproach.Reflection:
-                    return (Task<Tuple<string, bool>>)_createTitleFingerprint.Invoke(_audioFingerprintManager,
-                        new object[] { item, libraryOptions, directoryService, cancellationToken });
-                default:
-                    throw new NotImplementedException();
-            }
+            return (Task<Tuple<string, bool>>)_createTitleFingerprint.Invoke(_audioFingerprintManager,
+                new object[] { item, libraryOptions, directoryService, cancellationToken });
         }
 
         public Task<Tuple<string, bool>> CreateTitleFingerprint(Episode item, CancellationToken cancellationToken)
@@ -146,57 +118,28 @@ namespace StrmAssistant.Common
             return CreateTitleFingerprint(item, directoryService, cancellationToken);
         }
 
-#pragma warning disable CS1998
-        [HarmonyReversePatch]
-        private static async Task<object> GetAllFingerprintFilesForSeasonStub(object instance, Season season,
-            Episode[] episodes, LibraryOptions libraryOptions, IDirectoryService directoryService,
-            CancellationToken cancellationToken) =>
-            throw new NotImplementedException();
-#pragma warning restore CS1998
-
-        private Task<object> GetAllFingerprintFilesForSeason(Season season, Episode[] episodes,
+        private async Task<object> GetAllFingerprintFilesForSeason(Season season, Episode[] episodes,
             LibraryOptions libraryOptions, IDirectoryService directoryService, CancellationToken cancellationToken)
         {
-            switch (PatchTracker.FallbackPatchApproach)
-            {
-                case PatchApproach.Harmony:
-                    return GetAllFingerprintFilesForSeasonStub(_audioFingerprintManager, season, episodes,
-                        libraryOptions, directoryService, cancellationToken);
-                case PatchApproach.Reflection:
-                    return (Task<object>)_getAllFingerprintFilesForSeason.Invoke(_audioFingerprintManager,
-                        new object[] { season, episodes, libraryOptions, directoryService, cancellationToken });
-                default:
-                    throw new NotImplementedException();
-            }
+            // Task<T> is invariant: await the concrete Emby task, then read its result.
+            var task = (Task)_getAllFingerprintFilesForSeason.Invoke(_audioFingerprintManager,
+                new object[] { season, episodes, libraryOptions, directoryService, cancellationToken });
+            await task.ConfigureAwait(false);
+            return task.GetType().GetProperty("Result").GetValue(task);
         }
 
-        [HarmonyReversePatch]
-        private static void UpdateSequencesForSeasonStub(object instance, Season season, object seasonFingerprintInfo,
-            Episode episode, LibraryOptions libraryOptions, IDirectoryService directoryService) =>
-            throw new NotImplementedException();
-
         private void UpdateSequencesForSeason(Season season, object seasonFingerprintInfo, Episode episode,
-            LibraryOptions libraryOptions, IDirectoryService directoryService)
+            LibraryOptions libraryOptions, IDirectoryService directoryService, CancellationToken cancellationToken)
         {
-            switch (PatchTracker.FallbackPatchApproach)
-            {
-                case PatchApproach.Harmony:
-                    UpdateSequencesForSeasonStub(_audioFingerprintManager, season, seasonFingerprintInfo, episode,
-                        libraryOptions, directoryService);
-                    break;
-                case PatchApproach.Reflection:
-                    _updateSequencesForSeason.Invoke(_audioFingerprintManager,
-                        new[] { season, seasonFingerprintInfo, episode, libraryOptions, directoryService });
-                    break;
-                default:
-                    throw new NotImplementedException();
-            }
+            _updateSequencesForSeason.Invoke(_audioFingerprintManager,
+                new object[] { season, seasonFingerprintInfo, episode, libraryOptions, directoryService, cancellationToken });
         }
 
         public void PatchTimeout(int maxConcurrentCount)
         {
             var newTimeout = maxConcurrentCount * Convert.ToInt32(TimeSpan.FromMinutes(10.0).TotalMilliseconds);
-            _timeoutMs.SetValue(_audioFingerprintManager, newTimeout);
+            if (_timeoutMs != null && _audioFingerprintManager != null && !_timeoutMs.IsInitOnly)
+                _timeoutMs.SetValue(_audioFingerprintManager, newTimeout);
         }
 
         public bool IsLibraryInScope(BaseItem item)
@@ -498,7 +441,7 @@ namespace StrmAssistant.Common
             foreach (var episode in episodesWithoutMarkers)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                UpdateSequencesForSeason(season, seasonFingerprintInfo, episode, libraryOptions, directoryService);
+                UpdateSequencesForSeason(season, seasonFingerprintInfo, episode, libraryOptions, directoryService, cancellationToken);
 
                 index++;
                 progress?.Report(index / total);

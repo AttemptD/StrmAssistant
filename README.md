@@ -1,5 +1,7 @@
 # Emby神医助手
 
+> **AttemptD 社区版 1.0（开发中）**：基于上游公开历史 Tab UI 提交 2b569ae，面向 Emby 4.10.3.0。保留公开社区版配置与功能，不包含 PRO。部分依赖内部接口的功能仍需验证，请勿直接用于生产库。详见 [适配记录](docs/emby-4.10-community.md)。
+
 ![logo](StrmAssistant/Properties/thumb.png "logo")
 
 ## [[English]](README.en.md)

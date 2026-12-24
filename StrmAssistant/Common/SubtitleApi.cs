@@ -1,17 +1,15 @@
-using Emby.Naming.Common;
-using HarmonyLib;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Providers;
-using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Configuration;
+using Emby.Naming.Common;
 using MediaBrowser.Model.Globalization;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.MediaInfo;
-using StrmAssistant.Mod;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -29,9 +27,6 @@ namespace StrmAssistant.Common
         private readonly IItemRepository _itemRepository;
         private readonly IFileSystem _fileSystem;
 
-        private static readonly PatchTracker PatchTracker =
-            new PatchTracker(typeof(SubtitleApi),
-                Plugin.Instance.IsModSupported ? PatchApproach.Harmony : PatchApproach.Reflection);
         private readonly object _subtitleResolver;
         private readonly MethodInfo _getExternalSubtitleStreams;
         private readonly object _ffProbeSubtitleInfo;
@@ -60,7 +55,12 @@ namespace StrmAssistant.Common
                 {
                     localizationManager, fileSystem, libraryManager
                 });
-                _getExternalSubtitleStreams = subtitleResolverType.GetMethod("GetExternalSubtitleStreams");
+                _getExternalSubtitleStreams = subtitleResolverType.GetMethod("GetExternalTracks",
+                    new[]
+                    {
+                        typeof(BaseItem), typeof(int), typeof(IDirectoryService), typeof(LibraryOptions),
+                        typeof(NamingOptions), typeof(bool)
+                    });
 
                 var ffProbeSubtitleInfoType = embyProviders.GetType("Emby.Providers.MediaInfo.FFProbeSubtitleInfo");
                 var ffProbeSubtitleInfoConstructor = ffProbeSubtitleInfoType.GetConstructor(new[]
@@ -82,65 +82,32 @@ namespace StrmAssistant.Common
             if (_subtitleResolver is null || _getExternalSubtitleStreams is null ||
                 _ffProbeSubtitleInfo is null || _updateExternalSubtitleStream is null)
             {
-                _logger.Warn($"{PatchTracker.PatchType.Name} Init Failed");
-                PatchTracker.FallbackPatchApproach = PatchApproach.None;
-            }
-            else if (Plugin.Instance.IsModSupported)
-            {
-                PatchManager.ReversePatch(PatchTracker, _getExternalSubtitleStreams,
-                    nameof(GetExternalSubtitleStreamsStub));
-                PatchManager.ReversePatch(PatchTracker, _updateExternalSubtitleStream,
-                    nameof(UpdateExternalSubtitleStreamStub));
+                _logger.Warn($"{nameof(SubtitleApi)} Init Failed");
             }
         }
-
-        [HarmonyReversePatch]
-        private static List<MediaStream> GetExternalSubtitleStreamsStub(object instance, BaseItem item, int startIndex,
-            IDirectoryService directoryService, NamingOptions namingOptions, bool clearCache) =>
-            throw new NotImplementedException();
 
         private List<MediaStream> GetExternalSubtitleStreams(BaseItem item, int startIndex,
             IDirectoryService directoryService, bool clearCache)
         {
             var namingOptions = _libraryManager.GetNamingOptions();
 
-            switch (PatchTracker.FallbackPatchApproach)
-            {
-                case PatchApproach.Harmony:
-                    return GetExternalSubtitleStreamsStub(_subtitleResolver, item, startIndex, directoryService,
-                        namingOptions, clearCache);
-                case PatchApproach.Reflection:
-                    return (List<MediaStream>)_getExternalSubtitleStreams.Invoke(_subtitleResolver,
-                        new object[] { item, startIndex, directoryService, namingOptions, clearCache });
-                default:
-                    throw new NotImplementedException();
-            }
+            if (_getExternalSubtitleStreams == null || _subtitleResolver == null)
+                throw new InvalidOperationException("Emby external subtitle resolver is unavailable.");
+
+            var libraryOptions = _libraryManager.GetLibraryOptions(item);
+            var tracks = (List<MediaStream>)_getExternalSubtitleStreams.Invoke(_subtitleResolver,
+                new object[] { item, startIndex, directoryService, libraryOptions, namingOptions, clearCache });
+            return tracks.Where(stream => stream.IsExternal && stream.Type == MediaStreamType.Subtitle
+                && stream.Protocol == MediaProtocol.File && !string.IsNullOrEmpty(stream.Path)).ToList();
         }
 
-#pragma warning disable CS1998
-        [HarmonyReversePatch]
-        private static async Task<bool> UpdateExternalSubtitleStreamStub(object instance, BaseItem item,
-            MediaStream subtitleStream, MetadataRefreshOptions options, LibraryOptions libraryOptions,
-            CancellationToken cancellationToken) =>
-            throw new NotImplementedException();
-#pragma warning restore CS1998
-
-        private Task<bool> UpdateExternalSubtitleStream(BaseItem item, MediaStream subtitleStream,
-            MetadataRefreshOptions options, CancellationToken cancellationToken)
+        private Task<bool> UpdateExternalSubtitleStream(BaseItem item,
+            MediaStream subtitleStream, MetadataRefreshOptions options, CancellationToken cancellationToken)
         {
             var libraryOptions = _libraryManager.GetLibraryOptions(item);
 
-            switch (PatchTracker.FallbackPatchApproach)
-            {
-                case PatchApproach.Harmony:
-                    return UpdateExternalSubtitleStreamStub(_ffProbeSubtitleInfo, item, subtitleStream, options,
-                        libraryOptions, cancellationToken);
-                case PatchApproach.Reflection:
-                    return (Task<bool>)_updateExternalSubtitleStream.Invoke(_ffProbeSubtitleInfo,
-                        new object[] { item, subtitleStream, options, libraryOptions, cancellationToken });
-                default:
-                    throw new NotImplementedException();
-            }
+            return (Task<bool>)_updateExternalSubtitleStream.Invoke(_ffProbeSubtitleInfo,
+                new object[] { item, subtitleStream, options, libraryOptions, cancellationToken });
         }
 
         public MetadataRefreshOptions GetExternalSubtitleRefreshOptions()
@@ -159,11 +126,13 @@ namespace StrmAssistant.Common
 
         public bool HasExternalSubtitleChanged(BaseItem item, IDirectoryService directoryService, bool clearCache)
         {
-            var currentExternalSubtitleFiles = _libraryManager.GetExternalSubtitleFiles(item.InternalId);
-            var currentSet = new HashSet<string>(currentExternalSubtitleFiles, StringComparer.Ordinal);
-
             try
             {
+                var currentExternalSubtitleFiles = _libraryManager.GetExternalTracks(item.InternalId,
+                        new[] { MediaStreamType.Subtitle }, CancellationToken.None)
+                    .Where(track => track.Item2 == MediaStreamType.Subtitle && !string.IsNullOrEmpty(track.Item1))
+                    .Select(track => track.Item1);
+                var currentSet = new HashSet<string>(currentExternalSubtitleFiles, StringComparer.Ordinal);
                 var newExternalSubtitleFiles = GetExternalSubtitleStreams(item, 0, directoryService, clearCache)
                     .Select(i => i.Path)
                     .ToArray();
@@ -171,9 +140,9 @@ namespace StrmAssistant.Common
 
                 return !currentSet.SetEquals(newSet);
             }
-            catch
+            catch (Exception e)
             {
-                // ignored
+                _logger.Warn("External subtitle scan skipped: " + e.GetBaseException().Message);
             }
 
             return false;

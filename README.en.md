@@ -1,5 +1,7 @@
 # Strm Assistant
 
+> **AttemptD Community 1.0 (development):** Based on the historical public tab-ui commit 2b569ae for Emby 4.10.3.0. Retains community controls; does not contain PRO. Internal API extensions remain under validation; not a production release. See [compatibility notes](docs/emby-4.10-community.md).
+
 ![logo](StrmAssistant/Properties/thumb.png "logo")
 
 ## Purpose

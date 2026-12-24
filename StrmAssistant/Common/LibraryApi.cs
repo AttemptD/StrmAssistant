@@ -249,6 +249,7 @@ namespace StrmAssistant.Common
 
         public List<BaseItem> FetchPreExtractTaskItems()
         {
+            UpdateLibraryPathsInScope();
             var libraryIds = Plugin.Instance.MediaInfoExtractStore.GetOptions().LibraryScope
                 .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToArray();
             var libraries = _libraryManager.GetVirtualFolders()
@@ -359,6 +360,7 @@ namespace StrmAssistant.Common
 
         public List<BaseItem> FetchPostExtractTaskItems(bool includeAudio)
         {
+            UpdateLibraryPathsInScope();
             var libraryIds = Plugin.Instance.MediaInfoExtractStore.GetOptions().LibraryScope
                 .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
                 .ToArray();
@@ -850,11 +852,11 @@ namespace StrmAssistant.Common
 
         public async Task<string> GetStrmMountPath(string strmPath)
         {
-            var path = strmPath.AsMemory();
+            var path = strmPath;
 
             using var mediaMount = await _mediaMountManager.Mount(path, null, CancellationToken.None);
             
-            return mediaMount?.MountedPath;
+            return mediaMount?.MountedPathInfo?.FullName;
         }
 
         public BaseItem[] GetItemsByIds(long[] itemIds)
@@ -964,9 +966,11 @@ namespace StrmAssistant.Common
             var folder = _fileSystem.GetDirectoryName(item.Path);
             var relatedFiles = GetRelatedPaths(basename, folder);
 
+#pragma warning disable CS0618
             return new[] { new FileSystemMetadata { FullName = item.Path, IsDirectory = item.IsFolder } }
                 .Concat(relatedFiles)
                 .ToArray();
+#pragma warning restore CS0618
         }
 
         public FileSystemMetadata[] GetDeletePaths(string path)
@@ -990,9 +994,9 @@ namespace StrmAssistant.Common
         {
             var deleteItems = new List<BaseItem> { item };
 
-            if (item.IsFolder)
+            if (item is Folder folderItem)
             {
-                deleteItems.AddRange(((Folder)item).GetItemList(new InternalItemsQuery
+                deleteItems.AddRange(folderItem.GetItemList(new InternalItemsQuery
                 {
                     Recursive = true,
                     ForceOriginalFolders = item is Playlist || item is BoxSet

@@ -164,6 +164,27 @@ namespace StrmAssistant.Mod
             return false;
         }
 
+        private static void RollBackFeature(PatchTracker tracker)
+        {
+            if (HarmonyMod == null) return;
+            try
+            {
+                foreach (var target in Harmony.GetAllPatchedMethods().ToArray())
+                {
+                    var info = Harmony.GetPatchInfo(target);
+                    if (info == null) continue;
+                    var owned = info.Prefixes.Concat(info.Postfixes).Concat(info.Transpilers).Concat(info.Finalizers)
+                        .Where(p => p.owner == HarmonyMod.Id && p.PatchMethod.DeclaringType == tracker.PatchType)
+                        .Select(p => p.PatchMethod).Distinct().ToArray();
+                    foreach (var patch in owned) HarmonyMod.Unpatch(target, patch);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Instance.Logger.Warn($"{tracker.PatchType.Name} rollback incomplete: {e.GetBaseException().Message}; restart required.");
+            }
+        }
+
         public static bool PatchUnpatch(PatchTracker tracker, bool apply, MethodBase targetMethod, string prefix = null,
             string postfix = null, string transpiler = null, string finalizer = null, bool suppress = false)
         {
@@ -171,8 +192,10 @@ namespace StrmAssistant.Mod
 
             if (targetMethod is null)
             {
-                Plugin.Instance.Logger.Warn($"{tracker.PatchType.Name} Init Failed");
+                tracker.FailureDetail = "Missing host method for " + (prefix ?? postfix ?? transpiler ?? finalizer ?? "patch");
+                Plugin.Instance.Logger.Warn($"{tracker.PatchType.Name} Init Failed: {tracker.FailureDetail}");
                 tracker.FallbackPatchApproach = PatchApproach.None;
+                RollBackFeature(tracker);
                 return false;
             }
 
@@ -222,7 +245,10 @@ namespace StrmAssistant.Mod
                     Plugin.Instance.Logger.Debug(he.StackTrace);
                 }
 
+                tracker.FailureDetail = he.GetBaseException().Message;
+                Plugin.Instance.Logger.Warn($"{tracker.PatchType.Name} {action} failed: {tracker.FailureDetail}");
                 tracker.FallbackPatchApproach = PatchApproach.Reflection;
+                RollBackFeature(tracker);
             }
 
             return false;

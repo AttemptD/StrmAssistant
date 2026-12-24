@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using static StrmAssistant.Mod.PatchManager;
@@ -41,9 +42,28 @@ namespace StrmAssistant.Mod
             { "tvdb", new Regex(@"^tvdb(id)?=(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled) }
         };
 
+        // Do not mutate SQLite FTS structures on an unvalidated server version.
+        // Keep the legacy configuration intact for rollback.
+        public static bool IsSupportedHost()
+        {
+            var version = Plugin.Instance.ApplicationHost.ApplicationVersion;
+            return RuntimeInformation.ProcessArchitecture == Architecture.X64
+                && (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+                && (version >= new Version("4.8.3.0") && version < new Version("4.9.0.0") ||
+                    version >= new Version("4.9.0.15") && version <= new Version("4.9.0.48"));
+        }
+
         public EnhanceChineseSearch()
         {
             _tokenizerPath = Path.Combine(Plugin.Instance.ApplicationPaths.PluginsPath, "libsimple.so");
+            if (!IsSupportedHost())
+            {
+                PatchTracker.IsSupported = false;
+                PatchTracker.FailureDetail = "FTS changes not validated on this server version/platform";
+                PatchTracker.FallbackPatchApproach = PatchApproach.None;
+                Plugin.Instance.Logger.Warn("EnhanceChineseSearch unavailable: current version/platform is not validated for FTS changes.");
+                return;
+            }
 
             Initialize();
 

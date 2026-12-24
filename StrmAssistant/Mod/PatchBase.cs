@@ -30,6 +30,7 @@ namespace StrmAssistant.Mod
                 }
 
                 Plugin.Instance.Logger.Warn($"{PatchTracker.PatchType.Name} Init Failed");
+                PatchTracker.FailureDetail = e.GetBaseException().Message;
                 PatchTracker.FallbackPatchApproach = PatchApproach.None;
             }
 

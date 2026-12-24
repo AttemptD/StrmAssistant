@@ -5,6 +5,8 @@ using MediaBrowser.Model.LocalizationAttributes;
 using StrmAssistant.Properties;
 using System.ComponentModel;
 using System.Reflection;
+using StrmAssistant.Mod;
+using System.Linq;
 
 namespace StrmAssistant.Options
 {
@@ -38,7 +40,7 @@ namespace StrmAssistant.Options
             if (informationalVersion != null)
             {
                 var parts = informationalVersion.Split('+');
-                var shortCommitHash = parts.Length > 1 ? parts[1].Substring(0, 7) : "n/a";
+                var shortCommitHash = parts.Length > 1 && parts[1].Length >= 7 ? parts[1].Substring(0, 7) : "n/a";
                 return $"{fullVersion}+{shortCommitHash}";
             }
 
@@ -52,7 +54,7 @@ namespace StrmAssistant.Options
             VersionInfoList.Add(
                 new GenericListItem
                 {
-                    PrimaryText = GetVersionHash(),
+                    PrimaryText = $"AttemptD Community v{GetVersionHash()} | Emby 4.10.3.0",
                     Icon = IconNames.info,
                     IconMode = ItemListIconMode.SmallRegular
                 });
@@ -60,16 +62,47 @@ namespace StrmAssistant.Options
             VersionInfoList.Add(
                 new GenericListItem
                 {
-                    PrimaryText = Resources.Repo_Link,
+                    PrimaryText = $"{Resources.Repo_Link}: AttemptD/StrmAssistant",
                     Icon = IconNames.code,
                     IconMode = ItemListIconMode.SmallRegular,
-                    HyperLink = "https://github.com/sjtuross/StrmAssistant",
+                    HyperLink = "https://github.com/AttemptD/StrmAssistant/tree/emby-4.10-community",
                 });
 
             VersionInfoList.Add(
                 new GenericListItem
                 {
-                    PrimaryText = Resources.Wiki_Link,
+                    PrimaryText = "Upstream: sjtuross/StrmAssistant",
+                    Icon = IconNames.code,
+                    IconMode = ItemListIconMode.SmallRegular,
+                    HyperLink = "https://github.com/sjtuross/StrmAssistant"
+                });
+
+            if (!Plugin.Instance.IsModSupported)
+            {
+                VersionInfoList.Add(new GenericListItem
+                {
+                    PrimaryText = "Harmony extensions: unavailable on this architecture (core features remain available)",
+                    Icon = IconNames.info,
+                    IconMode = ItemListIconMode.SmallRegular
+                });
+            }
+            else
+            {
+                foreach (var tracker in PatchManager.PatchTrackerList.Where(p => !p.IsSupported || p.FallbackPatchApproach != p.DefaultPatchApproach))
+                {
+                    VersionInfoList.Add(new GenericListItem
+                    {
+                        PrimaryText = $"{tracker.PatchType.Name}: unavailable / fallback ({tracker.FailureDetail ?? tracker.FallbackPatchApproach.ToString()})",
+                        Icon = IconNames.info,
+                        IconMode = ItemListIconMode.SmallRegular
+                    });
+                }
+            }
+
+            VersionInfoList.Add(
+                new GenericListItem
+                {
+                    PrimaryText = $"{Resources.Wiki_Link} (upstream)",
                     Icon = IconNames.menu_book,
                     IconMode = ItemListIconMode.SmallRegular,
                     HyperLink = "https://github.com/sjtuross/StrmAssistant/wiki",

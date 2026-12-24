@@ -27,5 +27,7 @@ namespace StrmAssistant.Mod
         public PatchApproach FallbackPatchApproach { get; set; }
 
         public bool IsSupported { get; set; } = true;
+
+        public string FailureDetail { get; set; }
     }
 }

@@ -107,6 +107,7 @@ namespace StrmAssistant
             _fileSystem = fileSystem;
             _taskManager = taskManager;
 
+            LiteOptionsMigration.SeedMissingSplitFiles(applicationPaths.PluginConfigurationsPath, Name, message => Logger.Info(message));
             MainOptionsStore = new PluginOptionsStore(applicationHost, Logger, Name);
             MediaInfoExtractStore =
                 new MediaInfoExtractOptionsStore(applicationHost, Logger, Name + "_" + nameof(MediaInfoExtractOptions));
@@ -142,8 +143,7 @@ namespace StrmAssistant
                 itemRepository);
             MetadataApi = new MetadataApi(libraryManager, fileSystem, configurationManager, localizationManager,
                 jsonSerializer, httpClient);
-            VideoThumbnailApi = new VideoThumbnailApi(libraryManager, fileSystem, imageExtractionManager, itemRepository,
-                mediaMountManager, serverApplicationPaths, libraryMonitor, ffmpegManager);
+            VideoThumbnailApi = new VideoThumbnailApi(libraryManager);
             ShortcutMenuHelper.Initialize(configurationManager);
 
             if (MainOptionsStore.GetOptions().GeneralOptions.CatchupMode) QueueManager.Initialize();
@@ -395,7 +395,7 @@ namespace StrmAssistant
 
         public ImageFormat ThumbImageFormat => ImageFormat.Png;
 
-        public override string Description => "Extract MediaInfo and Enable IntroSkip";
+        public override string Description => "AttemptD Community compatibility fork v1.0 | Emby 4.10.3.0 | Based on sjtuross StrmAssistant";
 
         public override Guid Id => _id;
 
