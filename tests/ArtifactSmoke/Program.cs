@@ -42,7 +42,9 @@ void Check(bool condition, string label)
     passed++;
 }
 
-Check(plugin.GetName().Version == new Version(2, 1, 0, 0), "fork assembly version");
+Check(plugin.GetName().Version == new Version(1, 0, 0, 0), "fork assembly version");
+Check(plugin.GetCustomAttribute<AssemblyProductAttribute>()?.Product.Contains("AttemptD") == true &&
+      plugin.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company == "AttemptD (fork)", "AttemptD assembly branding");
 var embedded = plugin.GetManifestResourceNames();
 Check(!embedded.Any(n => n.StartsWith("costura.emby.") || n.StartsWith("costura.mediabrowser.")),
     "no bundled Emby host assemblies");
@@ -68,6 +70,10 @@ Check(hant == "關於", "Traditional Chinese resource");
 var typeManager = new ResourceManager(resourceType);
 Check(typeManager.GetString(key, CultureInfo.GetCultureInfo("zh-CN")) == zh,
     "standard ResourceManager lookup for host UI attributes");
+Check(resources.GetString("PluginOptions_EditorTitle_Strm_Assistant", CultureInfo.GetCultureInfo("en-US")) == "Strm Assistant · AttemptD" &&
+      resources.GetString("PluginOptions_EditorTitle_Strm_Assistant", CultureInfo.GetCultureInfo("zh-CN")) == "神医助手 · AttemptD" &&
+      resources.GetString("PluginOptions_EditorTitle_Strm_Assistant", CultureInfo.GetCultureInfo("zh-Hant")) == "神醫助手 · AttemptD",
+      "AttemptD menu branding in three languages");
 Check(plugin.GetTypes().Any(t => t.FullName == "StrmAssistant.Plugin"), "plugin type resolves against SDK");
 Check(Directory.GetFiles(temp, "*", SearchOption.AllDirectories).Length == 1, "single DLL distribution");
 Console.WriteLine($"{passed} checks passed.");

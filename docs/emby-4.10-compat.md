@@ -1,5 +1,7 @@
 # Emby 4.10 compatibility candidate
 
+Fork version: **1.0** (assembly version 1.0.0.0; original plugin ID and configuration filename retained).
+
 Target: official Emby Server **4.10.3.0** (macOS ARM64 server runtime .NET 6.0.36).
 This branch is based on the upstream public **Lite** source. It is not the closed-source PRO or full community build.
 It does not change Emby authorization, subscription or DRM rules.
@@ -36,7 +38,7 @@ The test used a separate program-data directory, a local test account, port 1899
 | Check | Result |
 | --- | --- |
 | Release build | 0 errors, 0 warnings |
-| Single-DLL artifact, converter, English/Simplified/Traditional resources | 11 checks passed |
+| Single-DLL artifact, converter, English/Simplified/Traditional resources | 13 checks passed |
 | Actual server linked host members | 546 references resolve, 0 missing |
 | Actual provider reflection contracts | 8 signatures passed |
 | Plugin loads; scheduled tasks registered | 4.10.3.0, 11 plugin tasks, no plugin initialization failure |
@@ -50,5 +52,7 @@ The test used a separate program-data directory, a local test account, port 1899
 | Fingerprint / intro detection | Method contracts passed; actual episode detection not verified |
 | Online metadata, persons, cross-library merge, web shortcut behavior | Not end-to-end verified |
 | 4.8, 4.9, 4.11 beta; Linux/Windows real Emby instances | Not verified |
+
+The fork starts its own version sequence at 1.0. Remove the old DLL before installation so a higher upstream version cannot be selected.
 
 Install only as a test candidate on a backed-up server. Stop Emby, back up the previous plugin DLL and existing configuration, ensure only one plugin DLL with this plugin ID remains, place `StrmAssistantLite.dll` in the plugin directory, then restart and verify logs. Do not replace a production plugin without validating the required features. No upstream PRO capabilities are claimed.

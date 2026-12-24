@@ -329,7 +329,7 @@ namespace StrmAssistant
 
         public ImageFormat ThumbImageFormat => ImageFormat.Png;
 
-        public override string Description => "Extract MediaInfo and Enable IntroSkip";
+        public override string Description => "AttemptD compatibility fork v1.0 | Emby 4.10.3.0 | Based on sjtuross StrmAssistant Lite";
 
         public override Guid Id => _id;
 
@@ -571,7 +571,7 @@ namespace StrmAssistant
                     PrimaryText = Resources.DisclaimerButtonText,
                     Icon = IconNames.privacy_tip,
                     IconMode = ItemListIconMode.SmallRegular,
-                    HyperLink = "https://github.com/sjtuross/StrmAssistant#%E5%A3%B0%E6%98%8E"
+                    HyperLink = "https://github.com/AttemptD/StrmAssistant/tree/emby-4.10-compat#%E5%A3%B0%E6%98%8E"
                 });
 
             if (options.ShowConflictPluginLoadedStatus)
@@ -715,7 +715,7 @@ namespace StrmAssistant
             options.AboutOptions.VersionInfoList.Add(
                 new GenericListItem
                 {
-                    PrimaryText = GetVersionHash(),
+                    PrimaryText = $"AttemptD v{GetVersionHash()} | Emby 4.10.3.0",
                     Icon = IconNames.info,
                     IconMode = ItemListIconMode.SmallRegular
                 });
@@ -723,16 +723,25 @@ namespace StrmAssistant
             options.AboutOptions.VersionInfoList.Add(
                 new GenericListItem
                 {
-                    PrimaryText = Resources.Repo_Link,
+                    PrimaryText = $"{Resources.Repo_Link}: AttemptD/StrmAssistant",
                     Icon = IconNames.code,
                     IconMode = ItemListIconMode.SmallRegular,
-                    HyperLink = "https://github.com/sjtuross/StrmAssistant",
+                    HyperLink = "https://github.com/AttemptD/StrmAssistant/tree/emby-4.10-compat",
                 });
 
             options.AboutOptions.VersionInfoList.Add(
                 new GenericListItem
                 {
-                    PrimaryText = Resources.Wiki_Link,
+                    PrimaryText = "Upstream: sjtuross/StrmAssistant",
+                    Icon = IconNames.code,
+                    IconMode = ItemListIconMode.SmallRegular,
+                    HyperLink = "https://github.com/sjtuross/StrmAssistant"
+                });
+
+            options.AboutOptions.VersionInfoList.Add(
+                new GenericListItem
+                {
+                    PrimaryText = $"{Resources.Wiki_Link} (upstream)",
                     Icon = IconNames.menu_book,
                     IconMode = ItemListIconMode.SmallRegular,
                     HyperLink = "https://github.com/sjtuross/StrmAssistant/wiki",
@@ -779,7 +788,7 @@ namespace StrmAssistant
             if (informationalVersion != null)
             {
                 var parts = informationalVersion.Split('+');
-                var shortCommitHash = parts.Length > 1 ? parts[1].Substring(0, 7) : "n/a";
+                var shortCommitHash = parts.Length > 1 && parts[1].Length >= 7 ? parts[1].Substring(0, 7) : "n/a";
                 return $"{fullVersion}+{shortCommitHash}";
             }
 
