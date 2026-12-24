@@ -1,3 +1,4 @@
+using StrmAssistant.Common.Optical;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Entities;
@@ -105,6 +106,12 @@ namespace StrmAssistant.Common
         public Task<Tuple<string, bool>> CreateTitleFingerprint(Episode item, IDirectoryService directoryService,
             CancellationToken cancellationToken)
         {
+            var current = _libraryManager.GetItemById(item.InternalId) ?? item;
+            if (OpticalMediaInfoApi.IsIso(current.Path, current.Container))
+            {
+                _logger.Info("IntroFingerprintExtract - ISO fingerprint not supported: item " + current.InternalId);
+                return Task.FromResult<Tuple<string, bool>>(null);
+            }
             var libraryOptions = _libraryManager.GetLibraryOptions(item);
 
             return (Task<Tuple<string, bool>>)_createTitleFingerprint.Invoke(_audioFingerprintManager,
@@ -284,7 +291,7 @@ namespace StrmAssistant.Common
 
         public bool IsExtractNeeded(BaseItem item)
         {
-            return !Plugin.ChapterApi.HasIntro(item) &&
+            return !OpticalMediaInfoApi.IsIso(item.Path, item.Container) && !Plugin.ChapterApi.HasIntro(item) &&
                    string.IsNullOrEmpty(_itemRepository.GetIntroDetectionFailureResult(item.InternalId));
         }
 

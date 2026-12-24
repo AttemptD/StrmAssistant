@@ -749,4 +749,6 @@
   <data name="ExclusiveControl_NoNfoSaverOptimization_No_Nfo_Saver_Optimization" xml:space="preserve">
     <value>No Nfo Saver Optimization</value>
   </data>
+  <data name="MediaInfoExtractOptions_EnableIsoExtraction" xml:space="preserve"><value>Extract ISO media information</value></data>
+  <data name="MediaInfoExtractOptions_EnableIsoExtraction_Description" xml:space="preserve"><value>Read DVD and Blu-ray ISO main-title metadata, including HTTP range-capable STRM targets. Does not capture disc images or decrypt protected discs.</value></data>
 </root>

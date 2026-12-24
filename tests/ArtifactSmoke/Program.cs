@@ -79,6 +79,8 @@ Check(Directory.GetFiles(temp, "*", SearchOption.AllDirectories).Length == 1, "s
 Check(embedded.Any(n => n.Contains("0harmony")) && embedded.Any(n => n.Contains("tinypinyin"))
       && embedded.Any(n => n.Contains("Tokenizer.linux.libsimple.so")) && embedded.Any(n => n.Contains("Tokenizer.win.libsimple.so")),
     "original community managed extensions and tokenizer resources included");
+Check(embedded.Any(n => n.Contains("discutils.udf")) && embedded.Any(n => n.Contains("discutils.iso9660")) &&
+      embedded.Any(n => n.Contains("discutils.core")) && embedded.Any(n => n.Contains("discutils.streams")), "managed optical filesystem readers embedded in single DLL");
 var pluginType = plugin.GetType("StrmAssistant.Plugin", true);
 Check(pluginType.GetInterfaces().Any(i => i.Name == "IHasUIPages") &&
       plugin.GetType("StrmAssistant.Options.View.MainPageController", true).GetInterfaces().Any(i => i.Name == "IHasTabbedUIPages"),

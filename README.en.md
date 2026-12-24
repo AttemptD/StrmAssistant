@@ -30,3 +30,5 @@
 3. Go to the Plugins page and check the plugin version and settings
 
 **Note**: The minimum required Emby version is 4.8.5.0.
+
+> AttemptD ISO extension: [DVD / Blu-ray ISO media information](docs/iso-media-info.md), including HTTP range-capable STRM targets.

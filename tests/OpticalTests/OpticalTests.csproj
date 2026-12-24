@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DiscUtils.Udf" Version="0.16.13" />
+    <PackageReference Include="DiscUtils.Iso9660" Version="0.16.13" />
+    <Compile Include="../../StrmAssistant/Common/Optical/OpticalCatalog.cs" Link="OpticalCatalog.cs" />
+    <Compile Include="../../StrmAssistant/Common/Optical/OpticalTitleStream.cs" Link="OpticalTitleStream.cs" />
+    <Compile Include="../../StrmAssistant/Common/Optical/OpticalProbeServer.cs" Link="OpticalProbeServer.cs" />
+    <Compile Include="../../StrmAssistant/Common/Optical/HttpRangeImageStream.cs" Link="HttpRangeImageStream.cs" />
+  </ItemGroup>
+</Project>

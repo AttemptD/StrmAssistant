@@ -25,6 +25,7 @@ using MediaBrowser.Model.Plugins.UI;
 using MediaBrowser.Model.Serialization;
 using MediaBrowser.Model.Tasks;
 using StrmAssistant.Common;
+using StrmAssistant.Common.Optical;
 using StrmAssistant.IntroSkip;
 using StrmAssistant.Mod;
 using StrmAssistant.Options;
@@ -131,7 +132,8 @@ namespace StrmAssistant
 
             if (IsModSupported) PatchManager.Initialize();
 
-            LibraryApi = new LibraryApi(libraryManager, providerManager, fileSystem, mediaMountManager, userManager);
+            LibraryApi = new LibraryApi(libraryManager, providerManager, fileSystem, mediaMountManager, userManager,
+                new OpticalMediaInfoApi(mediaProbeManager, itemRepository, libraryManager, Logger, ffmpegManager));
             MediaInfoApi = new MediaInfoApi(libraryManager, fileSystem, providerManager, mediaSourceManager,
                 itemRepository, jsonSerializer, libraryMonitor);
             ChapterApi = new ChapterApi(libraryManager, itemRepository);
@@ -334,6 +336,7 @@ namespace StrmAssistant
 
         private void OnItemRemoved(object sender, ItemChangeEventArgs e)
         {
+            if (e.Item is Video) MediaInfoApi.RemoveOpticalCache(e.Item);
             if (e.Item is Video && MediaInfoExtractStore.GetOptions().PersistMediaInfoMode !=
                 PersistMediaInfoOption.Restore.ToString())
             {

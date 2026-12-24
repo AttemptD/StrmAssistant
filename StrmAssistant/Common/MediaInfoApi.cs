@@ -12,6 +12,7 @@ using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.MediaInfo;
 using MediaBrowser.Model.Serialization;
 using StrmAssistant.Mod;
+using StrmAssistant.Common.Optical;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -326,11 +327,83 @@ namespace StrmAssistant.Common
             return false;
         }
 
+        public static string GetOpticalDiscInfoPath(BaseItem item)
+        {
+            var json=GetMediaInfoJsonPath(item);
+            return json.Substring(0,json.Length-MediaInfoFileExtension.Length)+"-discinfo.json";
+        }
+
+        private sealed class OpticalCacheEntry
+        {
+            public string Identity { get; set; }
+            public OpticalDiscInfo Catalog { get; set; }
+        }
+        private static string OpticalCachePath(BaseItem item) => Path.Combine(Plugin.Instance.ApplicationPaths.DataPath,"strmassistant-optical",item.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture)+".json");
+        private static string OpticalIdentity(BaseItem item)
+        {
+            var local=new FileInfo(item.Path);var stamp=local.Exists?local.LastWriteTimeUtc.Ticks+":"+local.Length:"remote";
+            using var sha=System.Security.Cryptography.SHA256.Create();
+            return Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(item.Path+"\n"+stamp)));
+        }
+        internal bool HasOpticalDiscInfo(BaseItem item) => ReadOpticalDiscInfo(item)!=null;
+        private void WriteOpticalJson<T>(string path,T info,bool notify)
+        {
+            var folder=Path.GetDirectoryName(path);Directory.CreateDirectory(folder);
+            var temp=Path.Combine(folder,".strmassistant-"+Guid.NewGuid().ToString("N")+".tmp");
+            try
+            {
+                File.WriteAllText(temp,System.Text.Json.JsonSerializer.Serialize(info,new System.Text.Json.JsonSerializerOptions{WriteIndented=true}));
+                if(notify)ChangeSidecar(path,()=>File.Move(temp,path,true));else File.Move(temp,path,true);
+            }
+            finally{try{File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}}
+        }
+        // Active server metadata is kept inside Emby's writable data folder, even if portable sidecars are disabled.
+        // The optional backup follows the existing MediaInfo JSON root and never forces media-folder write permission.
+        internal void SaveOpticalDiscInfo(BaseItem item, OpticalDiscInfo info)
+        {
+            try{WriteOpticalJson(OpticalCachePath(item),new OpticalCacheEntry{Identity=OpticalIdentity(item),Catalog=info},false);}
+            catch(Exception e){_logger.Warn("ISO MediaInfo - active catalog write failed: "+e.GetType().Name);}
+            if(Plugin.Instance.MediaInfoExtractStore.GetOptions().PersistMediaInfoMode==Options.MediaInfoExtractOptions.PersistMediaInfoOption.None.ToString())return;
+            var path=GetOpticalDiscInfoPath(item);
+            try{WriteOpticalJson(path,info,true);_logger.Info("ISO MediaInfo - catalog saved: "+path);}
+            catch(Exception e){_logger.Warn("ISO MediaInfo - catalog backup write failed: "+e.GetType().Name+" - "+path);}
+        }
+        private static bool ReadableOpticalJson(string path)
+        {var file=new FileInfo(path);return file.Exists&&file.Length>0&&file.Length<=16*1024*1024;}
+        private static OpticalDiscInfo ValidateOpticalDiscInfo(OpticalDiscInfo info)
+        { return info?.SchemaVersion==1&&info.Titles!=null&&info.Titles.Count<=4096&&!string.IsNullOrWhiteSpace(info.MainTitleId)&&info.Titles.Any(t=>t!=null&&t.TitleId==info.MainTitleId&&t.ProbeStatus=="complete")?info:null; }
+        internal OpticalDiscInfo ReadOpticalDiscInfo(BaseItem item)
+        {
+            try
+            {
+                var path=OpticalCachePath(item);
+                if(ReadableOpticalJson(path))
+                {
+                    var entry=System.Text.Json.JsonSerializer.Deserialize<OpticalCacheEntry>(File.ReadAllText(path));
+                    if(entry?.Identity==OpticalIdentity(item)&&ValidateOpticalDiscInfo(entry.Catalog)!=null)return entry.Catalog;
+                }
+            }
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException||e is System.Text.Json.JsonException||e is ArgumentException){ }
+            try
+            {
+                var path=GetOpticalDiscInfoPath(item); if(!ReadableOpticalJson(path))return null;
+                var source=new FileInfo(item.Path);
+                if(source.Exists&&source.LastWriteTimeUtc>File.GetLastWriteTimeUtc(path)&&Plugin.Instance.MediaInfoExtractStore.GetOptions().PersistMediaInfoMode!=Options.MediaInfoExtractOptions.PersistMediaInfoOption.Restore.ToString())return null;
+                return ValidateOpticalDiscInfo(System.Text.Json.JsonSerializer.Deserialize<OpticalDiscInfo>(File.ReadAllText(path)));
+            }
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException||e is System.Text.Json.JsonException||e is ArgumentException){return null;}
+        }
+        internal void RemoveOpticalCache(BaseItem item)
+        {try{File.Delete(OpticalCachePath(item));}catch(Exception e) when(e is IOException||e is UnauthorizedAccessException){_logger.Warn("ISO MediaInfo - active catalog delete failed: "+e.GetType().Name);}}
+
         public void DeleteMediaInfoJson(BaseItem item, IDirectoryService directoryService, string source)
         {
             var mediaInfoJsonPath = GetMediaInfoJsonPath(item);
 
             var file = directoryService.GetFile(mediaInfoJsonPath);
+            var discPath=GetOpticalDiscInfoPath(item);
+            RemoveOpticalCache(item);
+            if(OpticalMediaInfoApi.IsIso(item.Path,item.Container)&&File.Exists(discPath))try{ChangeSidecar(discPath,()=>_fileSystem.DeleteFile(discPath));}catch(Exception e){_logger.Warn("ISO MediaInfo - catalog delete failed: "+e.GetType().Name);}
 
             if (file?.Exists is true)
             {

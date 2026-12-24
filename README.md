@@ -61,3 +61,5 @@
 ### 星星数
 
 [![Star History Chart](https://api.star-history.com/svg?repos=sjtuross/strmassistant&type=Date)](https://www.star-history.com/#sjtuross/strmassistant&Date)
+
+> AttemptD ISO 扩展：[DVD / 蓝光 ISO 媒体信息提取](docs/iso-media-info.md)，无需挂载原盘，支持 HTTP Range STRM。

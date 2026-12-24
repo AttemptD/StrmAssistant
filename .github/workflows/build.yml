@@ -2,9 +2,9 @@ name: Build Plugin
 
 on:
   push:
-    branches: [main, emby-4.10-community]
+    branches: [main, emby-4.10-community, emby-4.10-community-iso]
   pull_request:
-    branches: [main, emby-4.10-community]
+    branches: [main, emby-4.10-community, emby-4.10-community-iso]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,8 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Build plugin
         run: dotnet build StrmAssistant/StrmAssistant.csproj --configuration Release
+      - name: Test optical catalog, range and loopback
+        run: dotnet run --project tests/OpticalTests/OpticalTests.csproj
       - name: Verify single-DLL artifact
         run: dotnet run --project tests/ArtifactSmoke/ArtifactSmoke.csproj -- artifacts/StrmAssistant.dll
       - uses: actions/upload-artifact@v4

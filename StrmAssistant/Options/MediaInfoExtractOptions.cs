@@ -24,6 +24,11 @@ namespace StrmAssistant.Options
         [Required]
         public bool IncludeExtra { get; set; } = false;
 
+        [DisplayNameL("MediaInfoExtractOptions_EnableIsoExtraction", typeof(Resources))]
+        [DescriptionL("MediaInfoExtractOptions_EnableIsoExtraction_Description", typeof(Resources))]
+        [Required]
+        public bool EnableIsoExtraction { get; set; } = true;
+
         [DisplayNameL("PluginOptions_EnableImageCapture_Enable_Image_Capture", typeof(Resources))]
         [DescriptionL("PluginOptions_EnableImageCapture_Perform_image_capture_for_videos_without_primary_image__Default_is_False_", typeof(Resources))]
         [Required]

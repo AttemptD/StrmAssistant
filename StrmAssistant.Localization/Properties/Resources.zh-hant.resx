@@ -662,4 +662,6 @@
   <data name="ExclusiveControl_NoNfoSaverOptimization_No_Nfo_Saver_Optimization" xml:space="preserve">
     <value>無NFO保存優化</value>
   </data>
+  <data name="MediaInfoExtractOptions_EnableIsoExtraction" xml:space="preserve"><value>提取 ISO 原盤媒體資訊</value></data>
+  <data name="MediaInfoExtractOptions_EnableIsoExtraction_Description" xml:space="preserve"><value>讀取 DVD 和藍光 ISO 主播放標題的媒體資訊，支援 HTTP Range 的 STRM 目標；不產生原盤截圖，不解密受保護光碟。</value></data>
 </root>

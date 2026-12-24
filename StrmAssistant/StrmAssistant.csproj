@@ -28,6 +28,8 @@
     </PackageReference>
     <PackageReference Include="Fody" Version="6.9.3" PrivateAssets="all" />
     <PackageReference Include="Costura.Fody" Version="6.2.0" PrivateAssets="all" />
+    <PackageReference Include="DiscUtils.Udf" Version="0.16.13" />
+    <PackageReference Include="DiscUtils.Iso9660" Version="0.16.13" />
     <PackageReference Include="Lib.Harmony" Version="2.3.6" />
     <PackageReference Include="MediaBrowser.Server.Core" Version="4.10.0.24-beta2" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="8.0.0">
