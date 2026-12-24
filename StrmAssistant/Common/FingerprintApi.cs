@@ -75,12 +75,15 @@ namespace StrmAssistant.Common
                         typeof(Episode), typeof(LibraryOptions), typeof(IDirectoryService),
                         typeof(CancellationToken)
                     }, null);
+                var seasonFingerprintInfoType = embyProviders.GetType("Emby.Providers.Markers.SeasonFingerprintInfo");
                 _getAllFingerprintFilesForSeason = audioFingerprintManager.GetMethod("GetAllFingerprintFilesForSeason",
-                    BindingFlags.Public | BindingFlags.Instance);
+                    new[] { typeof(Season), typeof(Episode[]), typeof(LibraryOptions),
+                        typeof(IDirectoryService), typeof(CancellationToken) });
                 _updateSequencesForSeason = audioFingerprintManager.GetMethod("UpdateSequencesForSeason",
-                    BindingFlags.Public | BindingFlags.Instance);
+                    new[] { typeof(Season), seasonFingerprintInfoType, typeof(Episode), typeof(LibraryOptions),
+                        typeof(IDirectoryService), typeof(CancellationToken) });
                 _timeoutMs = audioFingerprintManager.GetField("TimeoutMs",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
+                    BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
                 PatchTimeout(Plugin.Instance.GetPluginOptions().GeneralOptions.MaxConcurrentCount);
             }
             catch (Exception e)
@@ -93,7 +96,7 @@ namespace StrmAssistant.Common
             }
 
             if (_audioFingerprintManager is null || _createTitleFingerprint is null ||
-                _getAllFingerprintFilesForSeason is null || _updateSequencesForSeason is null || _timeoutMs is null)
+                _getAllFingerprintFilesForSeason is null || _updateSequencesForSeason is null)
             {
                 _logger.Warn($"{nameof(FingerprintApi)} Init Failed");
             }
@@ -115,24 +118,28 @@ namespace StrmAssistant.Common
             return CreateTitleFingerprint(item, directoryService, cancellationToken);
         }
 
-        private Task<object> GetAllFingerprintFilesForSeason(Season season, Episode[] episodes,
+        private async Task<object> GetAllFingerprintFilesForSeason(Season season, Episode[] episodes,
             LibraryOptions libraryOptions, IDirectoryService directoryService, CancellationToken cancellationToken)
         {
-            return (Task<object>)_getAllFingerprintFilesForSeason.Invoke(_audioFingerprintManager,
+            // Task<T> is invariant: await the concrete Emby task, then read its result.
+            var task = (Task)_getAllFingerprintFilesForSeason.Invoke(_audioFingerprintManager,
                 new object[] { season, episodes, libraryOptions, directoryService, cancellationToken });
+            await task.ConfigureAwait(false);
+            return task.GetType().GetProperty("Result").GetValue(task);
         }
 
         private void UpdateSequencesForSeason(Season season, object seasonFingerprintInfo, Episode episode,
-            LibraryOptions libraryOptions, IDirectoryService directoryService)
+            LibraryOptions libraryOptions, IDirectoryService directoryService, CancellationToken cancellationToken)
         {
             _updateSequencesForSeason.Invoke(_audioFingerprintManager,
-                new[] { season, seasonFingerprintInfo, episode, libraryOptions, directoryService });
+                new object[] { season, seasonFingerprintInfo, episode, libraryOptions, directoryService, cancellationToken });
         }
 
         public void PatchTimeout(int maxConcurrentCount)
         {
             var newTimeout = maxConcurrentCount * Convert.ToInt32(TimeSpan.FromMinutes(10.0).TotalMilliseconds);
-            _timeoutMs.SetValue(_audioFingerprintManager, newTimeout);
+            if (_timeoutMs != null && _audioFingerprintManager != null && !_timeoutMs.IsInitOnly)
+                _timeoutMs.SetValue(_audioFingerprintManager, newTimeout);
         }
 
         public bool IsLibraryInScope(BaseItem item)
@@ -382,7 +389,7 @@ namespace StrmAssistant.Common
             foreach (var episode in episodesWithoutMarkers)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                UpdateSequencesForSeason(season, seasonFingerprintInfo, episode, libraryOptions, directoryService);
+                UpdateSequencesForSeason(season, seasonFingerprintInfo, episode, libraryOptions, directoryService, cancellationToken);
 
                 index++;
                 progress?.Report(index / total);

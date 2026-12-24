@@ -1,5 +1,9 @@
 # Strm Assistant
 
+> **AttemptD compatibility branch (in development):** targets Emby Server 4.10.3.0 using the upstream public Lite source. This is not the PRO edition and does not unlock Emby paid features. The upstream GPLv3 LICENSE, credit, and usage notices are retained. Compatibility with 4.8, 4.9 and 4.11 is not guaranteed.
+>
+> Build with the .NET 8 SDK: `dotnet build StrmAssistant/StrmAssistant.csproj -c Release`. The output is `artifacts/StrmAssistantLite.dll`. Run `dotnet run --project tests/ArtifactSmoke/ArtifactSmoke.csproj -- artifacts/StrmAssistantLite.dll` to check its standalone packaging and translations. Test on an isolated server before replacing a production plugin.
+
 ![logo](StrmAssistant/Properties/thumb.png "logo")
 
 ## Purpose

@@ -104,8 +104,7 @@ namespace StrmAssistant
             ILocalizationManager localizationManager, IUserManager userManager, IUserDataManager userDataManager,
             IFfmpegManager ffmpegManager, IMediaEncoder mediaEncoder, IJsonSerializer jsonSerializer,
             IHttpClient httpClient, IServerApplicationHost serverApplicationHost,
-            IServerConfigurationManager configurationManager, ITaskManager taskManager,
-            IImageExtractionManager imageExtractionManager, IServerApplicationPaths serverApplicationPaths) : base(applicationHost)
+            IServerConfigurationManager configurationManager, ITaskManager taskManager) : base(applicationHost)
         {
             Instance = this;
             Logger = logManager.GetLogger(Name);
@@ -154,8 +153,7 @@ namespace StrmAssistant
                 itemRepository);
             MetadataApi = new MetadataApi(libraryManager, fileSystem, configurationManager, localizationManager,
                 jsonSerializer, httpClient);
-            VideoThumbnailApi = new VideoThumbnailApi(libraryManager, fileSystem, imageExtractionManager, itemRepository,
-                mediaMountManager, serverApplicationPaths, libraryMonitor, ffmpegManager);
+            VideoThumbnailApi = new VideoThumbnailApi(libraryManager);
             ShortcutMenuHelper.Initialize(configurationManager);
 
             if (_currentCatchupMode) QueueManager.Initialize();

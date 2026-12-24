@@ -44,7 +44,7 @@ namespace StrmAssistant.ScheduledTask
         }
 
         private static string PluginAssemblyFilename => Assembly.GetExecutingAssembly().GetName().Name + ".dll";
-        private static string RepoReleaseUrl => "https://api.github.com/repos/sjtuross/StrmAssistant/releases/latest";
+        private static string RepoReleaseUrl => "https://api.github.com/repos/AttemptD/StrmAssistant/releases/latest";
 
         public string Key => "UpdatePluginTask";
 
@@ -61,12 +61,8 @@ namespace StrmAssistant.ScheduledTask
 
         public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
         {
-            yield return new TaskTriggerInfo
-            {
-                Type = TaskTriggerInfo.TriggerWeekly,
-                DayOfWeek = (DayOfWeek)new Random().Next(7),
-                TimeOfDayTicks = TimeSpan.FromMinutes(new Random().Next(24 * 4) * 15).Ticks
-            };
+            // Keep updates manual until the fork publishes a verified release.
+            yield break;
         }
 
         public async Task Execute(CancellationToken cancellationToken, IProgress<double> progress)

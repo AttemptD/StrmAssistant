@@ -245,6 +245,8 @@ namespace StrmAssistant.Common
 
         public List<BaseItem> FetchPreExtractTaskItems()
         {
+            // Libraries added during this server session must be included in scoped tasks.
+            UpdateLibraryPathsInScope();
             var libraryIds = Plugin.Instance.GetPluginOptions().MediaInfoExtractOptions.LibraryScope
                 .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToArray();
             var libraries = _libraryManager.GetVirtualFolders()
@@ -355,6 +357,8 @@ namespace StrmAssistant.Common
 
         public List<BaseItem> FetchPostExtractTaskItems(bool includeAudio)
         {
+            // Libraries added during this server session must be included in scoped tasks.
+            UpdateLibraryPathsInScope();
             var libraryIds = Plugin.Instance.GetPluginOptions()
                 .MediaInfoExtractOptions.LibraryScope.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
                 .ToArray();
@@ -816,11 +820,9 @@ namespace StrmAssistant.Common
 
         public async Task<string> GetStrmMountPath(string strmPath)
         {
-            var path = strmPath.AsMemory();
-
-            using var mediaMount = await _mediaMountManager.Mount(path, null, CancellationToken.None);
+            using var mediaMount = await _mediaMountManager.Mount(strmPath, null, CancellationToken.None);
             
-            return mediaMount?.MountedPath;
+            return mediaMount?.MountedPathInfo?.FullName;
         }
 
         public BaseItem[] GetItemsByIds(long[] itemIds)
@@ -930,9 +932,13 @@ namespace StrmAssistant.Common
             var folder = _fileSystem.GetDirectoryName(item.Path);
             var relatedFiles = GetRelatedPaths(basename, folder);
 
+            // Keep the original deletion classification for existing library item types.
+            // The newer alternative properties are display/type checks, not proven equivalent here.
+#pragma warning disable CS0618
             return new[] { new FileSystemMetadata { FullName = item.Path, IsDirectory = item.IsFolder } }
                 .Concat(relatedFiles)
                 .ToArray();
+#pragma warning restore CS0618
         }
 
         public async Task RefreshEpisodeMetadata(Episode taskItem, CancellationToken cancellationToken)

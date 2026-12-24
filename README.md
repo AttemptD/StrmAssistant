@@ -1,5 +1,9 @@
 # Emby神医助手
 
+> **AttemptD 兼容分支（开发中）**：基于上游公开的 Lite 源码适配 Emby Server 4.10.3.0。不是上游 PRO 版本，也不解锁 Emby 的付费功能。保留原项目 GPLv3 LICENSE、作者署名和使用声明。不保证 4.8、4.9、4.11 的兼容性。
+>
+> 本地构建：安装 .NET 8 SDK，运行 `dotnet build StrmAssistant/StrmAssistant.csproj -c Release`，输出 `artifacts/StrmAssistantLite.dll`。用 `dotnet run --project tests/ArtifactSmoke/ArtifactSmoke.csproj -- artifacts/StrmAssistantLite.dll` 验证单文件和多语言资源。请在隔离测试服务器验证后再替换正式服务器插件。
+
 ![logo](StrmAssistant/Properties/thumb.png "logo")
 
 ## [[English]](README.en.md)

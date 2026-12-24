@@ -4,6 +4,8 @@ using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Configuration;
+using Emby.Naming.Common;
 using MediaBrowser.Model.Globalization;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Logging;
@@ -53,7 +55,12 @@ namespace StrmAssistant.Common
                 {
                     localizationManager, fileSystem, libraryManager
                 });
-                _getExternalSubtitleStreams = subtitleResolverType.GetMethod("GetExternalSubtitleStreams");
+                _getExternalSubtitleStreams = subtitleResolverType.GetMethod("GetExternalTracks",
+                    new[]
+                    {
+                        typeof(BaseItem), typeof(int), typeof(IDirectoryService), typeof(LibraryOptions),
+                        typeof(NamingOptions), typeof(bool)
+                    });
 
                 var ffProbeSubtitleInfoType = embyProviders.GetType("Emby.Providers.MediaInfo.FFProbeSubtitleInfo");
                 var ffProbeSubtitleInfoConstructor = ffProbeSubtitleInfoType.GetConstructor(new[]
@@ -84,8 +91,14 @@ namespace StrmAssistant.Common
         {
             var namingOptions = _libraryManager.GetNamingOptions();
 
-            return (List<MediaStream>)_getExternalSubtitleStreams.Invoke(_subtitleResolver,
-                new object[] { item, startIndex, directoryService, namingOptions, clearCache });
+            if (_getExternalSubtitleStreams == null || _subtitleResolver == null)
+                throw new InvalidOperationException("Emby external subtitle resolver is unavailable.");
+
+            var libraryOptions = _libraryManager.GetLibraryOptions(item);
+            var tracks = (List<MediaStream>)_getExternalSubtitleStreams.Invoke(_subtitleResolver,
+                new object[] { item, startIndex, directoryService, libraryOptions, namingOptions, clearCache });
+            return tracks.Where(stream => stream.IsExternal && stream.Type == MediaStreamType.Subtitle
+                && stream.Protocol == MediaProtocol.File && !string.IsNullOrEmpty(stream.Path)).ToList();
         }
 
         private Task<bool> UpdateExternalSubtitleStream(BaseItem item,
@@ -113,11 +126,13 @@ namespace StrmAssistant.Common
 
         public bool HasExternalSubtitleChanged(BaseItem item, IDirectoryService directoryService, bool clearCache)
         {
-            var currentExternalSubtitleFiles = _libraryManager.GetExternalSubtitleFiles(item.InternalId);
-            var currentSet = new HashSet<string>(currentExternalSubtitleFiles, StringComparer.Ordinal);
-
             try
             {
+                var currentExternalSubtitleFiles = _libraryManager.GetExternalTracks(item.InternalId,
+                        new[] { MediaStreamType.Subtitle }, CancellationToken.None)
+                    .Where(track => track.Item2 == MediaStreamType.Subtitle && !string.IsNullOrEmpty(track.Item1))
+                    .Select(track => track.Item1);
+                var currentSet = new HashSet<string>(currentExternalSubtitleFiles, StringComparer.Ordinal);
                 var newExternalSubtitleFiles = GetExternalSubtitleStreams(item, 0, directoryService, clearCache)
                     .Select(i => i.Path)
                     .ToArray();
@@ -125,9 +140,9 @@ namespace StrmAssistant.Common
 
                 return !currentSet.SetEquals(newSet);
             }
-            catch
+            catch (Exception e)
             {
-                // ignored
+                _logger.Warn("External subtitle scan skipped: " + e.GetBaseException().Message);
             }
 
             return false;

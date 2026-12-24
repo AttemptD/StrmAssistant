@@ -5,7 +5,6 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Configuration;
-using MediaBrowser.Model.Dlna;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
@@ -16,7 +15,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -31,11 +29,10 @@ namespace StrmAssistant.Common
         private readonly IJsonSerializer _jsonSerializer;
         private readonly IFileSystem _fileSystem;
         private readonly IProviderManager _providerManager;
+        private readonly ILibraryMonitor _libraryMonitor;
 
         private const string MediaInfoFileExtension = "-mediainfo.json";
 
-        private readonly bool _fallbackApproach;
-        private readonly MethodInfo _getStaticMediaSources;
 
         internal class MediaSourceWithChapters
         {
@@ -57,80 +54,30 @@ namespace StrmAssistant.Common
             _itemRepository = itemRepository;
             _jsonSerializer = jsonSerializer;
 
-            if (Plugin.Instance.ApplicationHost.ApplicationVersion >= new Version("4.9.0.25"))
-            {
-                try
-                {
-                    _getStaticMediaSources = mediaSourceManager.GetType()
-                        .GetMethod("GetStaticMediaSources",
-                            new[]
-                            {
-                                typeof(BaseItem), typeof(bool), typeof(bool), typeof(bool), typeof(LibraryOptions),
-                                typeof(DeviceProfile), typeof(User)
-                            });
-                    _fallbackApproach = true;
-                }
-                catch (Exception e)
-                {
-                    if (Plugin.Instance.DebugMode)
-                    {
-                        _logger.Debug(e.Message);
-                        _logger.Debug(e.StackTrace);
-                    }
-                }
+            _libraryMonitor = libraryMonitor;
+        }
 
-                if (_getStaticMediaSources is null)
-                {
-                    _logger.Warn($"{nameof(MediaInfoApi)} Init Failed");
-                }
-            }
-
+        // The monitor no longer has the old _alwaysIgnoreExtensions field.
+        // Suppress only our own sidecar's change, not every .json file on the server.
+        private void ChangeSidecar(string path, Action change)
+        {
+            _libraryMonitor.ReportFileSystemChangeBeginning(path);
             try
             {
-                var embyServerImplementationsAssembly = Assembly.Load("Emby.Server.Implementations");
-                var libraryMonitorImpl =
-                    embyServerImplementationsAssembly.GetType("Emby.Server.Implementations.IO.LibraryMonitor");
-                var alwaysIgnoreExtensions = libraryMonitorImpl.GetField("_alwaysIgnoreExtensions",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
-                var currentArray = (string[])alwaysIgnoreExtensions.GetValue(libraryMonitor);
-                var newArray = new string[currentArray.Length + 1];
-                Array.Copy(currentArray, newArray, currentArray.Length);
-                newArray[newArray.Length - 1] = ".json";
-                alwaysIgnoreExtensions.SetValue(libraryMonitor, newArray);
+                change();
             }
-            catch (Exception e)
+            finally
             {
-                if (Plugin.Instance.DebugMode)
-                {
-                    _logger.Debug(e.Message);
-                    _logger.Debug(e.StackTrace);
-                }
-
-                _logger.Warn($"{nameof(MediaInfoApi)} Init Failed");
+                _libraryMonitor.ReportFileSystemChangeComplete(path, false);
             }
-        }
-
-        private List<MediaSourceInfo> GetStaticMediaSourcesByApi(BaseItem item, bool enableAlternateMediaSources,
-            LibraryOptions libraryOptions)
-        {
-            return _mediaSourceManager.GetStaticMediaSources(item, enableAlternateMediaSources, false,
-                libraryOptions, null, null);
-        }
-
-        private List<MediaSourceInfo> GetStaticMediaSourcesByRef(BaseItem item, bool enableAlternateMediaSources,
-            LibraryOptions libraryOptions)
-        {
-            return (List<MediaSourceInfo>)_getStaticMediaSources.Invoke(_mediaSourceManager,
-                new object[] { item, enableAlternateMediaSources, false, false, libraryOptions, null, null });
         }
 
         public List<MediaSourceInfo> GetStaticMediaSources(BaseItem item, bool enableAlternateMediaSources)
         {
             var options = _libraryManager.GetLibraryOptions(item);
-
-            return !_fallbackApproach
-                ? GetStaticMediaSourcesByApi(item, enableAlternateMediaSources, options)
-                : GetStaticMediaSourcesByRef(item, enableAlternateMediaSources, options);
+            var folders = _libraryManager.GetCollectionFolders(item);
+            return _mediaSourceManager.GetStaticMediaSources(item, enableAlternateMediaSources,
+                false, false, folders, options, null, null);
         }
 
         public MetadataRefreshOptions GetMediaInfoRefreshOptions()
@@ -227,7 +174,7 @@ namespace StrmAssistant.Common
                         Directory.CreateDirectory(parentDirectory);
                     }
 
-                    _jsonSerializer.SerializeToFile(mediaSourcesWithChapters, mediaInfoJsonPath);
+                    ChangeSidecar(mediaInfoJsonPath, () => _jsonSerializer.SerializeToFile(mediaSourcesWithChapters, mediaInfoJsonPath));
 
                     _logger.Info("MediaInfoPersist - Serialization Success (" + source + "): " + mediaInfoJsonPath);
 
@@ -369,7 +316,7 @@ namespace StrmAssistant.Common
                 try
                 {
                     _logger.Info($"MediaInfoPersist - Attempting to delete ({source}): {mediaInfoJsonPath}");
-                    _fileSystem.DeleteFile(mediaInfoJsonPath);
+                    ChangeSidecar(mediaInfoJsonPath, () => _fileSystem.DeleteFile(mediaInfoJsonPath));
 
                     var jsonRoot = Plugin.Instance.GetPluginOptions().MediaInfoExtractOptions.MediaInfoJsonRootFolder;
 
