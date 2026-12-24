@@ -1,7 +1,9 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Library;
+using MediaBrowser.Model.Data;
+using System.Threading;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -36,9 +38,9 @@ namespace StrmAssistant.Mod
                     BindingFlags.Instance | BindingFlags.NonPublic);
                 var userViewManager =
                     embyServerImplementationsAssembly.GetType("Emby.Server.Implementations.Library.UserViewManager");
-                _getUserViews = userViewManager.GetMethods(BindingFlags.Instance | BindingFlags.Public)
-                    .FirstOrDefault(m => m.Name == "GetUserViews" &&
-                                         (m.GetParameters().Length == 3 || m.GetParameters().Length == 4));
+                _getUserViews = userViewManager.GetMethod("GetUserViews", BindingFlags.Instance | BindingFlags.Public,
+                    null, new[] { typeof(UserViewQuery), typeof(User), typeof(Folder[]),
+                        typeof(IDataContext), typeof(CancellationToken) }, null);
             }
             else
             {
@@ -63,6 +65,7 @@ namespace StrmAssistant.Mod
         [HarmonyPrefix]
         private static bool GetUserViewsPrefix(UserViewQuery query, User user, ref Folder[] folders)
         {
+            if (folders == null) return true;
             folders = folders.Where(i => !(i is CollectionFolder library) ||
                                          library.CollectionType != CollectionType.BoxSets.ToString())
                 .ToArray();

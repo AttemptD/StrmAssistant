@@ -136,7 +136,7 @@ namespace StrmAssistant.Mod
                 ReversePatch(PatchTracker, _addLocalImage, nameof(AddLocalImageStub));
                 _getLocalFiles = localImageProvider.GetMethod("GetFiles",
                     BindingFlags.Instance | BindingFlags.NonPublic,
-                    new[] { typeof(BaseItem), typeof(LibraryOptions), typeof(bool), typeof(IDirectoryService) });
+                    new[] { typeof(BaseItem), typeof(LibraryOptions), typeof(bool), typeof(IDirectoryService), typeof(CancellationToken) });
                 ReversePatch(PatchTracker, _getLocalFiles, nameof(GetLocalFilesStub));
                 _populateSeasonImagesFromSeasonOrSeriesFolder = localImageProvider
                     .GetMethods(BindingFlags.Instance | BindingFlags.NonPublic)
@@ -462,7 +462,7 @@ namespace StrmAssistant.Mod
 
         [HarmonyReversePatch]
         private static FileSystemMetadata[] GetLocalFilesStub(ILocalImageFileProvider instance, BaseItem item,
-            LibraryOptions libraryOptions, bool includeDirectories, IDirectoryService directoryService) =>
+            LibraryOptions libraryOptions, bool includeDirectories, IDirectoryService directoryService, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
         [HarmonyReversePatch]
@@ -473,7 +473,7 @@ namespace StrmAssistant.Mod
         [HarmonyPostfix]
         private static void PopulateSeasonImagesFromSeasonOrSeriesFolderPostfix(ILocalImageFileProvider __instance,
             Season season, LibraryOptions libraryOptions, List<LocalImageInfo> images,
-            IDirectoryService directoryService)
+            IDirectoryService directoryService, CancellationToken cancellationToken)
         {
             var indexNumber = season.IndexNumber;
 
@@ -482,12 +482,12 @@ namespace StrmAssistant.Mod
                 var name = nameof(season) + indexNumber.Value.ToString("00", CultureInfo.InvariantCulture) + "-poster";
 
                 var seriesFolderFiles =
-                    GetLocalFilesStub(__instance, season.Series, libraryOptions, false, directoryService);
+                    GetLocalFilesStub(__instance, season.Series, libraryOptions, false, directoryService, cancellationToken);
                 var result = AddLocalImageStub(__instance, seriesFolderFiles, images, name, ImageType.Primary);
 
                 if (result) return;
 
-                var seasonFolderFiles = GetLocalFilesStub(__instance, season, libraryOptions, false, directoryService);
+                var seasonFolderFiles = GetLocalFilesStub(__instance, season, libraryOptions, false, directoryService, cancellationToken);
                 AddLocalImageStub(__instance, seasonFolderFiles, images, name, ImageType.Primary);
             }
         }

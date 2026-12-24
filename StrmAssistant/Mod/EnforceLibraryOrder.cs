@@ -1,5 +1,8 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Model.Library;
+using MediaBrowser.Model.Data;
+using System.Threading;
 using StrmAssistant.Common;
 using System.Linq;
 using System.Reflection;
@@ -26,9 +29,9 @@ namespace StrmAssistant.Mod
             var embyServerImplementationsAssembly = Assembly.Load("Emby.Server.Implementations");
             var userViewManager =
                 embyServerImplementationsAssembly.GetType("Emby.Server.Implementations.Library.UserViewManager");
-            _getUserViews = userViewManager.GetMethods(BindingFlags.Instance | BindingFlags.Public)
-                .FirstOrDefault(m => m.Name == "GetUserViews" &&
-                                     (m.GetParameters().Length == 3 || m.GetParameters().Length == 4));
+            _getUserViews = userViewManager.GetMethod("GetUserViews", BindingFlags.Instance | BindingFlags.Public,
+                null, new[] { typeof(UserViewQuery), typeof(User), typeof(Folder[]),
+                    typeof(IDataContext), typeof(CancellationToken) }, null);
         }
 
         protected override void Prepare(bool apply)
@@ -39,7 +42,8 @@ namespace StrmAssistant.Mod
         [HarmonyPrefix]
         private static bool GetUserViewsPrefix(User user)
         {
-            user.Configuration.OrderedViews = LibraryApi.AdminOrderedViews;
+            if (user?.Configuration != null && LibraryApi.AdminOrderedViews?.Length > 0)
+                user.Configuration.OrderedViews = LibraryApi.AdminOrderedViews;
 
             return true;
         }

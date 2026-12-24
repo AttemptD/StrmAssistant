@@ -52,7 +52,12 @@ namespace StrmAssistant.Mod
         {
             Initialize();
 
-            PatchCacheTime();
+            // The 4.10 provider no longer uses the old CacheTime field at this call site.
+            // Keep its default cache policy rather than failing all metadata enhancement.
+            if (Plugin.Instance.ApplicationHost.ApplicationVersion < new Version("4.10.0.0"))
+                PatchCacheTime();
+            else
+                Plugin.Instance.Logger.Info("ChineseMovieDb: using the Emby 4.10 episode cache policy.");
 
             if (Plugin.Instance.MetadataEnhanceStore.GetOptions().ChineseMovieDb)
             {
@@ -68,53 +73,60 @@ namespace StrmAssistant.Mod
 
             if (_movieDbAssembly != null)
             {
+                const BindingFlags nonPublic = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+                const BindingFlags publicInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly;
+                const BindingFlags nested = BindingFlags.Public | BindingFlags.NonPublic;
+                var settingsType = _movieDbAssembly.GetType("MovieDb.TmdbSettingsResult");
+                var movieDbProvider = _movieDbAssembly.GetType("MovieDb.MovieDbProvider");
+                var completeMovieData = movieDbProvider.GetNestedType("CompleteMovieData", nested);
                 var genericMovieDbInfo = _movieDbAssembly.GetType("MovieDb.GenericMovieDbInfo`1");
                 var genericMovieDbInfoMovie = genericMovieDbInfo.MakeGenericType(typeof(Movie));
-                _genericIsCompleteMovie = genericMovieDbInfoMovie.GetMethod("IsComplete",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
-                _genericProcessMainInfoMovie = genericMovieDbInfoMovie.GetMethod("ProcessMainInfo",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
-                var movieDbProvider = _movieDbAssembly.GetType("MovieDb.MovieDbProvider");
-                _movieGetMetadata = movieDbProvider.GetMethod("GetMetadata");
-                var completeMovieData = movieDbProvider.GetNestedType("CompleteMovieData", BindingFlags.NonPublic);
-
-                _getTitleMovieData = completeMovieData.GetMethod("GetTitle");
+                _genericIsCompleteMovie = genericMovieDbInfoMovie.GetMethod("IsComplete", nonPublic, null,
+                    new[] { typeof(Movie) }, null);
+                _genericProcessMainInfoMovie = genericMovieDbInfoMovie.GetMethod("ProcessMainInfo", nonPublic, null,
+                    new[] { typeof(MetadataResult<Movie>), settingsType, typeof(string), completeMovieData, typeof(bool) }, null);
+                _movieGetMetadata = movieDbProvider.GetMethod("GetMetadata", publicInstance, null,
+                    new[] { typeof(MovieInfo), typeof(CancellationToken) }, null);
+                _getTitleMovieData = completeMovieData.GetMethod("GetTitle", Type.EmptyTypes);
                 ReversePatch(PatchTracker, _getTitleMovieData, nameof(MovieGetTitleStub));
+
                 var movieDbProviderBase = _movieDbAssembly.GetType("MovieDb.MovieDbProviderBase");
-                _getMovieDbMetadataLanguages = movieDbProviderBase.GetMethod("GetMovieDbMetadataLanguages",
-                    BindingFlags.Public | BindingFlags.Instance);
-                _mapLanguageToProviderLanguage = movieDbProviderBase.GetMethod("MapLanguageToProviderLanguage",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
+                _getMovieDbMetadataLanguages = movieDbProviderBase.GetMethod("GetMovieDbMetadataLanguages", publicInstance,
+                    null, new[] { typeof(ItemLookupInfo), typeof(string[]) }, null);
+                _mapLanguageToProviderLanguage = movieDbProviderBase.GetMethod("MapLanguageToProviderLanguage", nonPublic,
+                    null, new[] { typeof(string), typeof(string), typeof(bool), typeof(string[]) }, null);
                 ReversePatch(PatchTracker, _mapLanguageToProviderLanguage, nameof(MapLanguageToProviderLanguageStub));
-                _getImageLanguagesParam = movieDbProviderBase.GetMethod("GetImageLanguagesParam",
-                    BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(string[]) }, null);
+                _getImageLanguagesParam = movieDbProviderBase.GetMethod("GetImageLanguagesParam", nonPublic,
+                    null, new[] { typeof(string[]) }, null);
                 _cacheTime = movieDbProviderBase.GetField("CacheTime", BindingFlags.Public | BindingFlags.Static);
 
                 var movieDbSeriesProvider = _movieDbAssembly.GetType("MovieDb.MovieDbSeriesProvider");
-                _movieDbSeriesProviderIsComplete =
-                    movieDbSeriesProvider.GetMethod("IsComplete", BindingFlags.NonPublic | BindingFlags.Instance);
-                _movieDbSeriesProviderImportData =
-                    movieDbSeriesProvider.GetMethod("ImportData", BindingFlags.NonPublic | BindingFlags.Instance);
-                _ensureSeriesInfo = movieDbSeriesProvider.GetMethod("EnsureSeriesInfo",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
-                var seriesRootObject = movieDbSeriesProvider.GetNestedType("SeriesRootObject", BindingFlags.Public);
-                _getTitleSeriesInfo = seriesRootObject.GetMethod("GetTitle");
+                var seriesRootObject = movieDbSeriesProvider.GetNestedType("SeriesRootObject", nested);
+                _movieDbSeriesProviderIsComplete = movieDbSeriesProvider.GetMethod("IsComplete", nonPublic, null,
+                    new[] { typeof(Series) }, null);
+                _movieDbSeriesProviderImportData = movieDbSeriesProvider.GetMethod("ImportData", nonPublic, null,
+                    new[] { typeof(MetadataResult<Series>), seriesRootObject, typeof(string), settingsType, typeof(bool) }, null);
+                _ensureSeriesInfo = movieDbSeriesProvider.GetMethod("EnsureSeriesInfo", nonPublic, null,
+                    new[] { typeof(string), typeof(string), typeof(CancellationToken) }, null);
+                _getTitleSeriesInfo = seriesRootObject.GetMethod("GetTitle", Type.EmptyTypes);
                 ReversePatch(PatchTracker, _getTitleSeriesInfo, nameof(SeriesGetTitleStub));
 
                 var movieDbSeasonProvider = _movieDbAssembly.GetType("MovieDb.MovieDbSeasonProvider");
-                _movieDbSeasonProviderIsComplete =
-                    movieDbSeasonProvider.GetMethod("IsComplete", BindingFlags.NonPublic | BindingFlags.Instance);
-                _movieDbSeasonProviderImportData =
-                    movieDbSeasonProvider.GetMethod("ImportData", BindingFlags.NonPublic | BindingFlags.Instance);
+                var seasonRootObject = movieDbSeasonProvider.GetNestedType("SeasonRootObject", nested);
+                _movieDbSeasonProviderIsComplete = movieDbSeasonProvider.GetMethod("IsComplete", nonPublic, null,
+                    new[] { typeof(Season) }, null);
+                _movieDbSeasonProviderImportData = movieDbSeasonProvider.GetMethod("ImportData", nonPublic, null,
+                    new[] { typeof(Season), seasonRootObject, typeof(string), typeof(int), typeof(bool) }, null);
 
                 var movieDbEpisodeProvider = _movieDbAssembly.GetType("MovieDb.MovieDbEpisodeProvider");
-                _movieDbEpisodeProviderIsComplete =
-                    movieDbEpisodeProvider.GetMethod("IsComplete", BindingFlags.NonPublic | BindingFlags.Instance);
-                _movieDbEpisodeProviderImportData =
-                    movieDbEpisodeProvider.GetMethod("ImportData", BindingFlags.NonPublic | BindingFlags.Instance);
-                
-                var getEpisodeInfo =
-                    movieDbProviderBase.GetMethod("GetEpisodeInfo", BindingFlags.NonPublic | BindingFlags.Instance);
+                _movieDbEpisodeProviderIsComplete = movieDbEpisodeProvider.GetMethod("IsComplete", nonPublic, null,
+                    new[] { typeof(Episode) }, null);
+                var episodeRootObject = movieDbProviderBase.GetNestedType("EpisodeRootObject", nested);
+                _movieDbEpisodeProviderImportData = movieDbProviderBase.GetMethod("ImportData", nonPublic, null,
+                    new[] { typeof(MetadataResult<Episode>), typeof(EpisodeInfo), episodeRootObject, settingsType, typeof(bool) }, null);
+
+                var getEpisodeInfo = movieDbProviderBase.GetMethod("GetEpisodeInfo", nonPublic, null,
+                    new[] { typeof(string), typeof(int), typeof(int), typeof(string), typeof(IDirectoryService), typeof(CancellationToken) }, null);
                 _getEpisodeInfoAsync = AccessTools.AsyncMoveNext(getEpisodeInfo);
             }
             else

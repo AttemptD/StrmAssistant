@@ -53,9 +53,12 @@ namespace StrmAssistant.Mod
             {
                 var movieDbPersonProvider = _movieDbAssembly.GetType("MovieDb.MovieDbPersonProvider");
                 _movieDbPersonProviderImportData = movieDbPersonProvider.GetMethod("ImportData",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
+                    BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly, null,
+                    new[] { typeof(Person), movieDbPersonProvider.GetNestedType("PersonResult", BindingFlags.Public | BindingFlags.NonPublic),
+                        typeof(bool) }, null);
                 var ensurePersonInfo =
-                    movieDbPersonProvider.GetMethod("EnsurePersonInfo", BindingFlags.NonPublic | BindingFlags.Instance);
+                    movieDbPersonProvider.GetMethod("EnsurePersonInfo", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly,
+                        null, new[] { typeof(string), typeof(string), typeof(IDirectoryService), typeof(CancellationToken) }, null);
                 _ensurePersonInfoAsync = AccessTools.AsyncMoveNext(ensurePersonInfo);
 
                 var movieDbProviderBase = _movieDbAssembly.GetType("MovieDb.MovieDbProviderBase");
@@ -63,11 +66,14 @@ namespace StrmAssistant.Mod
 
                 var movieDbSeasonProvider = _movieDbAssembly.GetType("MovieDb.MovieDbSeasonProvider");
                 _movieDbSeasonProviderImportData =
-                    movieDbSeasonProvider.GetMethod("ImportData", BindingFlags.NonPublic | BindingFlags.Instance);
+                    movieDbSeasonProvider.GetMethod("ImportData", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly,
+                        null, new[] { typeof(Season), movieDbSeasonProvider.GetNestedType("SeasonRootObject", BindingFlags.Public | BindingFlags.NonPublic),
+                            typeof(string), typeof(int), typeof(bool) }, null);
                 _seasonGetMetadata = movieDbSeasonProvider.GetMethod("GetMetadata",
                     BindingFlags.Public | BindingFlags.Instance, null,
                     new[] { typeof(RemoteMetadataFetchOptions<SeasonInfo>), typeof(CancellationToken) }, null);
-                _addPerson = typeof(PeopleHelper).GetMethod("AddPerson", BindingFlags.Static | BindingFlags.Public);
+                _addPerson = typeof(PeopleHelper).GetMethod("AddPerson", BindingFlags.Static | BindingFlags.Public,
+                    null, new[] { typeof(List<PersonInfo>), typeof(PersonInfo) }, null);
             }
             else
             {
@@ -81,7 +87,9 @@ namespace StrmAssistant.Mod
         {
             PatchUnpatch(PatchTracker, apply, _movieDbPersonProviderImportData,
                 prefix: nameof(PersonImportDataPrefix));
-            PatchUnpatch(PatchTracker, apply, _ensurePersonInfoAsync, transpiler: nameof(EnsurePersonInfoAsyncTranspiler));
+            if (Plugin.Instance.ApplicationHost.ApplicationVersion < new Version("4.10.0.0"))
+                PatchUnpatch(PatchTracker, apply, _ensurePersonInfoAsync, transpiler: nameof(EnsurePersonInfoAsyncTranspiler));
+            // Emby 4.10's person cache implementation changed; retain the host cache policy.
             PatchUnpatch(PatchTracker, apply, _movieDbSeasonProviderImportData,
                 prefix: nameof(SeasonImportDataPrefix));
             PatchUnpatch(PatchTracker, apply, _seasonGetMetadata, postfix: nameof(SeasonGetMetadataPostfix));

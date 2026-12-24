@@ -1,5 +1,7 @@
 ﻿using HarmonyLib;
 using MediaBrowser.Model.Updates;
+using MediaBrowser.Model.Logging;
+using System.Threading;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,7 +34,8 @@ namespace StrmAssistant.Mod
             var installationManager =
                 embyServerImplementationsAssembly.GetType("Emby.Server.Implementations.Updates.InstallationManager");
             _getAvailablePluginUpdates = installationManager.GetMethod("GetAvailablePluginUpdates",
-                BindingFlags.Instance | BindingFlags.Public);
+                BindingFlags.Instance | BindingFlags.Public, null,
+                new[] { typeof(Version), typeof(LogSeverity), typeof(CancellationToken) }, null);
         }
         protected override void Prepare(bool apply)
         {
@@ -41,20 +44,11 @@ namespace StrmAssistant.Mod
         }
 
         [HarmonyPostfix]
-        private static Task<PackageVersionInfo[]> GetAvailablePluginUpdatesPostfix(Task<PackageVersionInfo[]> __result)
+        private static async Task<PackageVersionInfo[]> GetAvailablePluginUpdatesPostfix(Task<PackageVersionInfo[]> __result)
         {
-            PackageVersionInfo[] result = null;
-
-            try
-            {
-                result = __result?.Result;
-            }
-            catch
-            {
-                // ignored
-            }
-
-            if (result is null) return Task.FromResult(Array.Empty<PackageVersionInfo>());
+            if (__result == null) return Array.Empty<PackageVersionInfo>();
+            var result = await __result.ConfigureAwait(false);
+            if (result is null) return Array.Empty<PackageVersionInfo>();
 
             var suppressPluginUpdates = new HashSet<string>(
                 Plugin.Instance.ExperienceEnhanceStore.GetOptions().SuppressPluginUpdates
@@ -66,7 +60,7 @@ namespace StrmAssistant.Mod
                     !suppressPluginUpdates.Contains(Path.GetFileNameWithoutExtension(p.targetFilename)))
                 .ToArray();
 
-            return Task.FromResult(result);
+            return result;
         }
     }
 }

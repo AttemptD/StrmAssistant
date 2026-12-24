@@ -182,7 +182,9 @@ namespace StrmAssistant.Mod
         [HarmonyPrefix]
         private static bool GetInputArgumentPrefix(ref string input, MediaProtocol protocol, ref string __result)
         {
-            if (ExclusiveItem.Value != 0 && protocol == MediaProtocol.Http)
+            // Leave Emby's normal playback URL preparation untouched.
+            if (ExclusiveItem.Value == 0) return true;
+            if (protocol == MediaProtocol.Http)
             {
                 __result = string.Format(CultureInfo.InvariantCulture, "\"{0}\"", input);
                 return false;
@@ -204,19 +206,18 @@ namespace StrmAssistant.Mod
         [HarmonyPrefix]
         private static void IsProbingAllowedPrefix(BaseItem item, MetadataRefreshOptions options)
         {
-            if (item is Movie || item is Episode)
-            {
-                ShouldCleanEmbeddedMetadata.Value = true;
-            }
+            ShouldCleanEmbeddedMetadata.Value = ExclusiveItem.Value != 0 &&
+                                                ExclusiveItem.Value == item.InternalId &&
+                                                (item is Movie || item is Episode);
         }
 
         [HarmonyPostfix]
         private static void GetMediaInfoPostfix(ProbeResult data, bool isAudio, string path, MediaProtocol protocol,
             MediaInfo __result)
         {
-            if (isAudio) return;
-
-            if (!ShouldCleanEmbeddedMetadata.Value) return;
+            var shouldClean = ShouldCleanEmbeddedMetadata.Value;
+            ShouldCleanEmbeddedMetadata.Value = false;
+            if (isAudio || !shouldClean || __result == null) return;
 
             __result.Name = null;
             __result.Overview = null;
