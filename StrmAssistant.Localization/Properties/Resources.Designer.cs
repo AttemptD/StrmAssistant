@@ -975,6 +975,24 @@ namespace StrmAssistant.Properties {
         }
         
         /// <summary>
+        ///   Looks up the localized ISO extraction setting title.
+        /// </summary>
+        public static string MediaInfoExtractOptions_EnableIsoExtraction {
+            get {
+                return ResourceManager.GetString("MediaInfoExtractOptions_EnableIsoExtraction", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ISO extraction setting description.
+        /// </summary>
+        public static string MediaInfoExtractOptions_EnableIsoExtraction_Description {
+            get {
+                return ResourceManager.GetString("MediaInfoExtractOptions_EnableIsoExtraction_Description", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Optional Exclusive Extract Feature Control.
         /// </summary>
         public static string MediaInfoExtractOptions_ExclusiveExtractFeatureControl_Exclusive_Extract_Feature_Control {

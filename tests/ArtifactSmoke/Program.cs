@@ -66,6 +66,26 @@ Console.WriteLine($"Localized values: {en} / {zh} / {hant}");
 Check(en == "About", "English resource");
 Check(zh == "关于", "Simplified Chinese resource");
 Check(hant == "關於", "Traditional Chinese resource");
+// Emby GenericEdit resolves localization attributes through public static getters.
+// Check the entire neutral resource set, not only ResourceManager lookups.
+var neutralKeys = resources.GetResourceSet(CultureInfo.InvariantCulture, true, false)!
+    .Cast<System.Collections.DictionaryEntry>().Select(e => (string)e.Key).ToArray();
+var missingGetters = neutralKeys.Where(k => resourceType.GetProperty(k, BindingFlags.Public | BindingFlags.Static)?.PropertyType != typeof(string)).ToArray();
+Check(resourceType.IsPublic && missingGetters.Length == 0,
+    "all neutral resources have public static string getters: " + string.Join(", ", missingGetters));
+var cultureProperty = resourceType.GetProperty("Culture")!;
+try
+{
+    foreach (var cultureName in new[] { "en-US", "zh-CN", "zh-Hant" })
+    {
+        var cultureInfo = CultureInfo.GetCultureInfo(cultureName);
+        cultureProperty.SetValue(null, cultureInfo);
+        Check(neutralKeys.All(k => resourceType.GetProperty(k, BindingFlags.Public | BindingFlags.Static)!.GetValue(null) is string val && !string.IsNullOrWhiteSpace(val) && val == resources.GetString(k, cultureInfo)),
+            "all resource getters resolve for " + cultureName);
+    }
+}
+finally { cultureProperty.SetValue(null, null); }
+
 // Emby uses localization attributes based on the resource type rather than plugin's static property.
 var typeManager = new ResourceManager(resourceType);
 Check(typeManager.GetString(key, CultureInfo.GetCultureInfo("zh-CN")) == zh,
