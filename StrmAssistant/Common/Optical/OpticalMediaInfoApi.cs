@@ -39,84 +39,124 @@ namespace StrmAssistant.Common.Optical
             return string.Equals(Path.GetExtension(path), ".iso", StringComparison.OrdinalIgnoreCase);
         }
 
+        internal static bool IsClearlyNonOpticalMedia(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            if (Uri.TryCreate(path, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)) path = uri.AbsolutePath;
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            return new[]{".mkv",".mp4",".avi",".mov",".m2ts",".ts",".m4v",".webm",".mpg",".mpeg",".flv",".wmv",".m3u8"}.Contains(ext);
+        }
+
         public async Task<bool> ExtractAsync(BaseItem item, string path, CancellationToken cancellationToken)
         {
+            if (!Plugin.MediaInfoApi.BeginOpticalOperation(item.InternalId)) return false;
             // Total I/O and ffprobe lifetime bounded. No elevation, mounting, decryption or file copying.
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(120));
             var token = timeout.Token;
             try
             {
+                var stamp = MediaInfoApi.OpticalSourceStamp(item);
                 using var image = OpenImage(path, token);
                 using var catalog = OpticalCatalog.Open(image);
                 var titles = catalog.Titles();
                 var title = OpticalCatalog.SelectMain(titles);
                 var disc = new OpticalDiscInfo { DiscType = title.Kind, ImageSize = image.Length, MainTitleId = title.Id,
                     ScannedAtUtc = DateTimeOffset.UtcNow, Titles = titles.Select(OpticalTitleInfo.From).ToList() };
-                var media = await ProbeTitleAsync(catalog, title, token).ConfigureAwait(false);
-                var streams = media.MediaStreams;
-                var video = streams.First(s => s.Type == MediaStreamType.Video && s.Width > 0 && s.Height > 0);
-                disc.Titles.First(t=>t.TitleId==title.Id).SetStreams(streams);
-                // Preserve external subtitles and never replace real item path with the ephemeral probe URL.
+                // Resume only from an identity-checked full main snapshot and the same authored navigation.
+                var validator = (image as HttpRangeImageStream)?.SourceValidator ?? string.Empty;
+                var previous = Plugin.MediaInfoApi.ReadOpticalDiscInfo(item);
+                var previousValidator = Plugin.MediaInfoApi.ReadOpticalSourceValidator(item);
+                var snapshot = Plugin.MediaInfoApi.ReadOpticalSnapshot(item);
+                bool resume = snapshot != null && NavigationMatches(previous, disc) && string.Equals(previousValidator, validator, StringComparison.Ordinal);
                 var work = _library.GetItemById(item.InternalId);
                 if (work == null || !string.Equals(work.Path, item.Path, StringComparison.Ordinal)) return false;
-                var oldStreams = work.GetMediaStreams().ToList();
-                var externalIndexes = oldStreams.Where(s => s.IsExternal && s.Type == MediaStreamType.Subtitle)
-                    .Select(s => (Stream: s, OriginalIndex: s.Index)).ToArray();
-                var index = streams.Max(s => s.Index) + 1;
-                foreach (var external in externalIndexes) { external.Stream.Index = index++; streams.Add(external.Stream); }
-                var oldChapters = _repo.GetChapters(item);
-                var chapters = title.Chapters.Distinct().OrderBy(t => t).Where(t => t >= 0 && t < title.DurationTicks)
-                    .Select((t, i) => new ChapterInfo { StartPositionTicks = t, Name = "Chapter " + (i + 1), MarkerType = MarkerType.Chapter }).ToList();
-                if (chapters.Count > 0)
+                if (MediaInfoApi.OpticalSourceStamp(work) != stamp) return false;
+                resume = resume && Plugin.MediaInfoApi.HasCurrentOpticalMain(work, previous);
+                if (resume)
                 {
-                    // Preserve existing intro/credits markers and any chapter images at the same position.
-                    foreach (var c in chapters)
+                    foreach (var entry in disc.Titles)
                     {
-                        var old = oldChapters.FirstOrDefault(x => x.MarkerType == MarkerType.Chapter && x.StartPositionTicks == c.StartPositionTicks);
-                        if (old != null) { c.Name = old.Name ?? c.Name; c.ImageTag = old.ImageTag; c.ImagePath = old.ImagePath; c.ImageDateModified = old.ImageDateModified; }
+                        var prior = previous.Titles.First(t => t.TitleId == entry.TitleId);
+                        if (prior.ProbeStatus == "complete") { entry.MediaStreams = prior.MediaStreams; entry.ProbeStatus = "complete"; }
+                        entry.ProbeAttempts = prior.ProbeAttempts;
+                        entry.LastProbeUtc = prior.LastProbeUtc;
                     }
-                    chapters.AddRange(oldChapters.Where(c => c.MarkerType != MarkerType.Chapter));
-                    chapters = chapters.OrderBy(c => c.StartPositionTicks).ToList();
+                    _logger.Info($"ISO MediaInfo - resume cached titles: item {work.InternalId}, {disc.Titles.Count(t=>t.ProbeStatus=="complete")} already complete");
                 }
-                token.ThrowIfCancellationRequested();
-                // Finish the short repository update as a unit once validated; restore the previous values on error.
-                var before = (work.Size, work.RunTimeTicks, work.Container, work.Width, work.Height, work.TotalBitrate);
-                try
+                else
                 {
-                    _repo.SaveMediaStreams(work.InternalId, streams, CancellationToken.None);
-                    work.Size = image.Length;
-                    work.RunTimeTicks = title.DurationTicks;
-                    work.Container = title.Kind;
-                    work.Width = video.Width.GetValueOrDefault(); work.Height = video.Height.GetValueOrDefault();
-                    work.TotalBitrate = media.Bitrate.GetValueOrDefault();
-                    _library.UpdateItems(new List<BaseItem> { work }, null, ItemUpdateType.MetadataImport, false, false, null, CancellationToken.None);
-                    if (chapters.Count > 0) _repo.SaveChapters(work.InternalId, false, chapters);
-                }
-                catch
-                {
-                    foreach (var external in externalIndexes) external.Stream.Index = external.OriginalIndex;
-                    (work.Size, work.RunTimeTicks, work.Container, work.Width, work.Height, work.TotalBitrate) = before;
+                    var media = await ProbeTitleAsync(catalog, title, token).ConfigureAwait(false);
+                    var streams = media.MediaStreams;
+                    var video = streams.First(s => s.Type == MediaStreamType.Video && s.Width > 0 && s.Height > 0);
+                    var mainEntry = disc.Titles.First(t=>t.TitleId==title.Id);
+                    mainEntry.SetStreams(streams); mainEntry.ProbeAttempts = 1; mainEntry.LastProbeUtc = DateTimeOffset.UtcNow;
+                    // Preserve external subtitles and never replace real item path with the ephemeral probe URL.
+                    if (MediaInfoApi.OpticalSourceStamp(work) != stamp) return false;
+                    var embedded = System.Text.Json.JsonSerializer.Deserialize<List<MediaStream>>(System.Text.Json.JsonSerializer.Serialize(streams));
+                    snapshot = new MediaInfoApi.OpticalMainSnapshot { Size = image.Length, Duration = title.DurationTicks, Container = title.Kind, Bitrate = media.Bitrate.GetValueOrDefault(), Streams = embedded };
+                    var oldStreams = work.GetMediaStreams().ToList();
+                    var externalIndexes = oldStreams.Where(s => s.IsExternal && s.Type == MediaStreamType.Subtitle)
+                        .Select(s => (Stream: s, OriginalIndex: s.Index)).ToArray();
+                    var index = streams.Max(s => s.Index) + 1;
+                    foreach (var external in externalIndexes) { external.Stream.Index = index++; streams.Add(external.Stream); }
+                    var oldChapters = _repo.GetChapters(item);
+                    var chapters = title.Chapters.Distinct().OrderBy(t => t).Where(t => t >= 0 && t < title.DurationTicks)
+                        .Select((t, i) => new ChapterInfo { StartPositionTicks = t, Name = "Chapter " + (i + 1), MarkerType = MarkerType.Chapter }).ToList();
+                    if (chapters.Count > 0)
+                    {
+                        // Preserve existing intro/credits markers and any chapter images at the same position.
+                        foreach (var c in chapters)
+                        {
+                            var old = oldChapters.FirstOrDefault(x => x.MarkerType == MarkerType.Chapter && x.StartPositionTicks == c.StartPositionTicks);
+                            if (old != null) { c.Name = old.Name ?? c.Name; c.ImageTag = old.ImageTag; c.ImagePath = old.ImagePath; c.ImageDateModified = old.ImageDateModified; }
+                        }
+                        chapters.AddRange(oldChapters.Where(c => c.MarkerType != MarkerType.Chapter));
+                        chapters = chapters.OrderBy(c => c.StartPositionTicks).ToList();
+                    }
+                    token.ThrowIfCancellationRequested();
+                    // Finish the short repository update as a unit once validated; restore the previous values on error.
+                    var before = (work.Size, work.RunTimeTicks, work.Container, work.Width, work.Height, work.TotalBitrate);
                     try
                     {
-                        _repo.SaveMediaStreams(work.InternalId, oldStreams, CancellationToken.None);
+                        _repo.SaveMediaStreams(work.InternalId, streams, CancellationToken.None);
+                        work.Size = image.Length;
+                        work.RunTimeTicks = title.DurationTicks;
+                        work.Container = title.Kind;
+                        work.Width = video.Width.GetValueOrDefault(); work.Height = video.Height.GetValueOrDefault();
+                        work.TotalBitrate = media.Bitrate.GetValueOrDefault();
                         _library.UpdateItems(new List<BaseItem> { work }, null, ItemUpdateType.MetadataImport, false, false, null, CancellationToken.None);
-                        if (chapters.Count > 0) _repo.SaveChapters(work.InternalId, false, oldChapters);
+                        if (chapters.Count > 0) _repo.SaveChapters(work.InternalId, false, chapters);
                     }
-                    catch (Exception rollback) { _logger.Error($"ISO MediaInfo - repository rollback failed: item {work.InternalId}: {rollback.GetType().Name}"); }
-                    throw;
+                    catch
+                    {
+                        foreach (var external in externalIndexes) external.Stream.Index = external.OriginalIndex;
+                        (work.Size, work.RunTimeTicks, work.Container, work.Width, work.Height, work.TotalBitrate) = before;
+                        try
+                        {
+                            _repo.SaveMediaStreams(work.InternalId, oldStreams, CancellationToken.None);
+                            _library.UpdateItems(new List<BaseItem> { work }, null, ItemUpdateType.MetadataImport, false, false, null, CancellationToken.None);
+                            if (chapters.Count > 0) _repo.SaveChapters(work.InternalId, false, oldChapters);
+                        }
+                        catch (Exception rollback) { _logger.Error($"ISO MediaInfo - repository rollback failed: item {work.InternalId}: {rollback.GetType().Name}"); }
+                        throw;
+                    }
+                    if (!Plugin.MediaInfoApi.SaveOpticalDiscInfo(work, disc, snapshot, stamp, false, validator)) return false;
+                    _logger.Info($"ISO MediaInfo - Success: item {work.InternalId}, {title.Kind}, title {title.Name}, segments {title.PlayItemCount}, {TimeSpan.FromTicks(title.DurationTicks)}, streams {streams.Count}, chapters {chapters.Count}");
                 }
-                _logger.Info($"ISO MediaInfo - Success: item {work.InternalId}, {title.Kind}, title {title.Name}, segments {title.PlayItemCount}, {TimeSpan.FromTicks(title.DurationTicks)}, streams {streams.Count}, chapters {chapters.Count}");
                 // Retain every authored title in the catalog. Probe the other playable titles independently;
                 // Emby's item media streams continue to represent the main title only. Bound work for huge discs.
-                var studied = 1;
+                var studied = resume ? 0 : 1;
                 foreach (var other in titles.Where(t=>t!=title).OrderByDescending(t=>t.DurationTicks))
                 {
                     var entry=disc.Titles.First(t=>t.TitleId==other.Id);
-                    if (other.Parts.Count==0 || other.DurationTicks<=0) continue;
+                    if (entry.ProbeStatus == "complete") continue;
+                    if (other.Parts.Count==0 || other.DurationTicks<=0) { if (entry.ProbeStatus == "pending") entry.ProbeStatus = "unsupported_navigation"; continue; }
                     cancellationToken.ThrowIfCancellationRequested();
                     if (token.IsCancellationRequested || studied>=32) { entry.ProbeStatus="not_probed_limit";continue; }
                     studied++;
+                    entry.ProbeAttempts++;
+                    entry.LastProbeUtc = DateTimeOffset.UtcNow;
                     try
                     {
                         var detail=await ProbeTitleAsync(catalog,other,token).ConfigureAwait(false);
@@ -125,8 +165,9 @@ namespace StrmAssistant.Common.Optical
                     catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested) { entry.ProbeStatus="not_probed_limit"; }
                     catch(OperationCanceledException) { throw; }
                     catch(Exception e) {entry.ProbeStatus="probe_failed"; _logger.Debug("ISO MediaInfo - secondary title " + other.Id + " unavailable: " + e.GetType().Name);}
+                    if (!Plugin.MediaInfoApi.SaveOpticalDiscInfo(work, disc, snapshot, stamp, false, validator)) return false;
                 }
-                Plugin.MediaInfoApi.SaveOpticalDiscInfo(work, disc);
+                if (!Plugin.MediaInfoApi.SaveOpticalDiscInfo(work, disc, snapshot, stamp, true, validator)) return false;
                 _logger.Info($"ISO MediaInfo - title catalog: item {work.InternalId}, {disc.Titles.Count} titles, {disc.Titles.Count(t=>t.ProbeStatus=="complete")} probed");
                 return true;
             }
@@ -141,6 +182,14 @@ namespace StrmAssistant.Common.Optical
                 if (Plugin.Instance.DebugMode) _logger.Debug("ISO MediaInfo - failure location: " + e.StackTrace);
                 return false;
             }
+            finally { Plugin.MediaInfoApi.EndOpticalOperation(item.InternalId); }
+        }
+
+        private static bool NavigationMatches(OpticalDiscInfo previous, OpticalDiscInfo current)
+        {
+            if (previous?.Titles == null || previous.ImageSize != current.ImageSize || previous.DiscType != current.DiscType || previous.MainTitleId != current.MainTitleId || previous.Titles.Count != current.Titles.Count) return false;
+            return current.Titles.All(t => previous.Titles.Any(p => p != null && p.TitleId == t.TitleId && p.RunTimeTicks == t.RunTimeTicks && p.SegmentCount == t.SegmentCount &&
+                (p.ChapterStartTicks ?? Array.Empty<long>()).SequenceEqual(t.ChapterStartTicks ?? Array.Empty<long>())));
         }
 
         private sealed class OpticalProbeException : IOException

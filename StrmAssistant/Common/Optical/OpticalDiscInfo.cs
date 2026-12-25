@@ -26,6 +26,8 @@ namespace StrmAssistant.Common.Optical
         public int SegmentCount { get; set; }
         public long[] ChapterStartTicks { get; set; }
         public string ProbeStatus { get; set; }
+        public int ProbeAttempts { get; set; }
+        public DateTimeOffset? LastProbeUtc { get; set; }
         public List<OpticalTrackInfo> MediaStreams { get; set; }
         internal static OpticalTitleInfo From(OpticalTitle title) => new OpticalTitleInfo
         {

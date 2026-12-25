@@ -19,13 +19,28 @@ namespace StrmAssistant.Options.View
             ContentData = store.GetOptions();
 
             MediaInfoExtractOptions.Initialize(libraryManager);
+            MediaInfoExtractOptions.UpdateExtractionTaskStatistics();
         }
 
         public MediaInfoExtractOptions MediaInfoExtractOptions => ContentData as MediaInfoExtractOptions;
 
+        public override Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
+        {
+            if (commandId == "RefreshExtractionStatistics")
+            {
+                MediaInfoExtractOptions.UpdateExtractionTaskStatistics();
+                RaiseUIViewInfoChanged();
+                return Task.FromResult<IPluginUIView>(this);
+            }
+            return base.RunCommand(itemId, commandId, data);
+        }
+
         public override Task<IPluginUIView> OnSaveCommand(string itemId, string commandId, string data)
         {
-            _store.SetOptions(MediaInfoExtractOptions);
+            // Statistics are derived UI data, never durable plugin settings.
+            MediaInfoExtractOptions.ClearExtractionTaskStatistics();
+            try { _store.SetOptions(MediaInfoExtractOptions); }
+            finally { MediaInfoExtractOptions.UpdateExtractionTaskStatistics(); }
             return base.OnSaveCommand(itemId, commandId, data);
         }
     }

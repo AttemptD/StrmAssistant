@@ -124,7 +124,7 @@ namespace StrmAssistant.Common
 
             var libraries = _libraryManager.GetVirtualFolders()
                 .Where(f => !ExcludedCollectionTypes.Contains(f.CollectionType) &&
-                            (!validLibraryIds.Any() || validLibraryIds.Contains(f.Id)))
+                            (string.IsNullOrWhiteSpace(currentScope) || currentScope.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).All(id => id == "-1") || validLibraryIds.Contains(f.Id)))
                 .ToList();
 
             LibraryPathsInScope = libraries.SelectMany(l => l.Locations)
@@ -291,7 +291,8 @@ namespace StrmAssistant.Common
             var items = Array.Empty<BaseItem>();
             var extras = Array.Empty<BaseItem>();
 
-            if (!libraryIds.Any() || libraryIds.Any(id => id != "-1"))
+            var selectedPaths = libraries.SelectMany(l => l.Locations ?? Array.Empty<string>()).Where(p => !string.IsNullOrWhiteSpace(p)).ToArray();
+            if (!libraryIds.Any() || (libraryIds.Any(id => id != "-1") && selectedPaths.Length > 0))
             {
                 var itemsMediaInfoQuery = new InternalItemsQuery
                 {
@@ -302,7 +303,7 @@ namespace StrmAssistant.Common
 
                 if (libraryIds.Any(id => id != "-1") && libraries.Any())
                 {
-                    itemsMediaInfoQuery.PathStartsWithAny = libraries.SelectMany(l => l.Locations).Select(ls =>
+                    itemsMediaInfoQuery.PathStartsWithAny = selectedPaths.Select(ls =>
                         ls.EndsWith(Path.DirectorySeparatorChar.ToString())
                             ? ls
                             : ls + Path.DirectorySeparatorChar).ToArray();
@@ -314,7 +315,7 @@ namespace StrmAssistant.Common
                     // Backfill per-title catalogs for already-probed ISO items without scanning every ordinary video.
                     var knownIso = _libraryManager.GetItemList(new InternalItemsQuery { HasPath = true, MediaTypes = new[]{MediaType.Video},
                         Containers = new[]{"iso","dvdiso","blurayiso"}, PathStartsWithAny = itemsMediaInfoQuery.PathStartsWithAny })
-                        .Where(i => !Plugin.MediaInfoApi.HasOpticalDiscInfo(i));
+                        .Where(i => Plugin.MediaInfoApi.NeedsOpticalWork(i));
                     itemsMediaInfo = itemsMediaInfo.Concat(knownIso).GroupBy(i=>i.InternalId).Select(g=>g.First()).ToArray();
                 }
 
@@ -324,10 +325,10 @@ namespace StrmAssistant.Common
                     MediaTypes = new[] { MediaType.Video, MediaType.Audio }
                 };
 
-                if (enableImageCapture && librariesWithImageCapture.Any())
+                if (enableImageCapture && librariesWithImageCapture.SelectMany(l => l.Locations ?? Array.Empty<string>()).Any(p => !string.IsNullOrWhiteSpace(p)))
                 {
                     itemsImageCaptureQuery.PathStartsWithAny =
-                        librariesWithImageCapture.SelectMany(l => l.Locations).Select(ls =>
+                        librariesWithImageCapture.SelectMany(l => l.Locations ?? Array.Empty<string>()).Where(p => !string.IsNullOrWhiteSpace(p)).Select(ls =>
                             ls.EndsWith(Path.DirectorySeparatorChar.ToString())
                                 ? ls
                                 : ls + Path.DirectorySeparatorChar).ToArray();
@@ -347,7 +348,7 @@ namespace StrmAssistant.Common
                     itemsMediaInfoQuery.ExtraTypes = IncludeExtraTypes;
                     var extrasMediaInfo = _libraryManager.GetItemList(itemsMediaInfoQuery);
 
-                    if (enableImageCapture && librariesWithImageCapture.Any())
+                    if (enableImageCapture && librariesWithImageCapture.SelectMany(l => l.Locations ?? Array.Empty<string>()).Any(p => !string.IsNullOrWhiteSpace(p)))
                     {
                         itemsImageCaptureQuery.ExtraTypes = IncludeExtraTypes;
                         var extrasImageCapture = _libraryManager.GetItemList(itemsImageCaptureQuery);
@@ -411,7 +412,8 @@ namespace StrmAssistant.Common
             }
 
             var itemsWithExtras = new List<BaseItem>();
-            if (!libraryIds.Any() || libraryIds.Any(id => id != "-1"))
+            var selectedPaths = libraries.SelectMany(l => l.Locations ?? Array.Empty<string>()).Where(p => !string.IsNullOrWhiteSpace(p)).ToArray();
+            if (!libraryIds.Any() || (libraryIds.Any(id => id != "-1") && selectedPaths.Length > 0))
             {
                 var itemsQuery = new InternalItemsQuery
                 {
@@ -421,8 +423,7 @@ namespace StrmAssistant.Common
 
                 if (libraryIds.Any(id => id != "-1") && libraries.Any())
                 {
-                    itemsQuery.PathStartsWithAny = libraries.SelectMany(l => l.Locations)
-                        .Select(ls =>
+                    itemsQuery.PathStartsWithAny = selectedPaths.Select(ls =>
                             ls.EndsWith(Path.DirectorySeparatorChar.ToString()) ? ls : ls + Path.DirectorySeparatorChar)
                         .ToArray();
                 }
@@ -515,9 +516,9 @@ namespace StrmAssistant.Common
 
         public bool IsExtractNeeded(BaseItem item, bool enableImageCapture)
         {
-            if (OpticalMediaInfoApi.IsIso(item.Path, item.Container))
+            if (Plugin.MediaInfoApi.IsKnownOpticalItem(item))
                 return item is Video && Plugin.Instance.MediaInfoExtractStore.GetOptions().EnableIsoExtraction && (!HasMediaInfo(item) ||
-                    (Plugin.Instance.MediaInfoExtractStore.GetOptions().PersistMediaInfoMode != PersistMediaInfoOption.Restore.ToString() && !Plugin.MediaInfoApi.HasOpticalDiscInfo(item)));
+                    (Plugin.Instance.MediaInfoExtractStore.GetOptions().PersistMediaInfoMode != PersistMediaInfoOption.Restore.ToString() && Plugin.MediaInfoApi.NeedsOpticalWork(item)));
             if (item.MediaContainer.HasValue && ExcludeMediaContainers.Contains(item.MediaContainer.Value))
                 return false;
 
@@ -674,6 +675,15 @@ namespace StrmAssistant.Common
 
             if (persistMediaInfo) ChapterChangeTracker.BypassInstance(taskItem);
 
+            // An unchanged optical disc with a validated snapshot can recover without mounting or accessing its remote source.
+            var knownOptical = Plugin.MediaInfoApi.IsKnownOpticalItem(taskItem);
+            var cachedMain = false;
+            if (knownOptical && Plugin.Instance.MediaInfoExtractStore.GetOptions().EnableIsoExtraction)
+            {
+                cachedMain = await Plugin.MediaInfoApi.EnsureOpticalMainAsync(taskItem, source, cancellationToken).ConfigureAwait(false);
+                if (cachedMain && (mediaInfoRestoreMode || !Plugin.MediaInfoApi.HasIncompleteOpticalTitles(taskItem))) return false;
+            }
+
             var filePath = taskItem.Path;
             if (taskItem.IsShortcut)
             {
@@ -689,11 +699,16 @@ namespace StrmAssistant.Common
 
             var directoryService = refreshOptions.DirectoryService;
 
-            if (OpticalMediaInfoApi.IsIso(filePath, taskItem.Container))
+            if (OpticalMediaInfoApi.IsIso(filePath) || (OpticalMediaInfoApi.IsIso(filePath, taskItem.Container) && !OpticalMediaInfoApi.IsClearlyNonOpticalMedia(filePath)))
             {
                 if (!(taskItem is Video) || !Plugin.Instance.MediaInfoExtractStore.GetOptions().EnableIsoExtraction) return null;
-                if (persistMediaInfo && await Plugin.MediaInfoApi.DeserializeMediaInfo(taskItem, directoryService, source, mediaInfoRestoreMode).ConfigureAwait(false) &&
-                    (mediaInfoRestoreMode || Plugin.MediaInfoApi.HasOpticalDiscInfo(taskItem))) return false;
+                var cached = cachedMain || await Plugin.MediaInfoApi.EnsureOpticalMainAsync(taskItem, source, cancellationToken).ConfigureAwait(false);
+                if (cached && (mediaInfoRestoreMode || !Plugin.MediaInfoApi.HasIncompleteOpticalTitles(taskItem))) return false;
+                if (!cached && persistMediaInfo && await Plugin.MediaInfoApi.DeserializeMediaInfo(taskItem, directoryService, source, mediaInfoRestoreMode).ConfigureAwait(false))
+                {
+                    cached = await Plugin.MediaInfoApi.EnsureOpticalMainAsync(taskItem, source, cancellationToken).ConfigureAwait(false);
+                    if (mediaInfoRestoreMode || (cached && !Plugin.MediaInfoApi.HasIncompleteOpticalTitles(taskItem))) return false;
+                }
                 if (mediaInfoRestoreMode) return null;
                 if (!await _optical.ExtractAsync(taskItem, filePath, cancellationToken).ConfigureAwait(false)) return null;
                 if (persistMediaInfo) await Plugin.MediaInfoApi.SerializeMediaInfo(taskItem.InternalId, directoryService, true, source).ConfigureAwait(false);

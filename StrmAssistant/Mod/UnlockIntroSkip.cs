@@ -65,6 +65,11 @@ namespace StrmAssistant.Mod
             ref bool __result, out bool __state)
         {
             __state = false;
+            if (Plugin.MediaInfoApi != null && Plugin.MediaInfoApi.IsKnownOpticalItem(item))
+            {
+                __result = false;
+                return false;
+            }
 
             if (item.IsShortcut)
             {

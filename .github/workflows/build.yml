@@ -26,6 +26,8 @@ jobs:
         run: dotnet build StrmAssistant/StrmAssistant.csproj --configuration Release
       - name: Test optical catalog, range and loopback
         run: dotnet run --project tests/OpticalTests/OpticalTests.csproj
+      - name: Test durable media extraction queue
+        run: dotnet run --project tests/QueueTests/QueueTests.csproj
       - name: Verify single-DLL artifact
         run: dotnet run --project tests/ArtifactSmoke/ArtifactSmoke.csproj -- artifacts/StrmAssistant.dll
       - uses: actions/upload-artifact@v4

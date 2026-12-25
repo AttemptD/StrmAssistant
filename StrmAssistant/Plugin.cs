@@ -165,6 +165,7 @@ namespace StrmAssistant
 
         private void OnRefreshCompleted(object sender, GenericEventArgs<RefreshProgressInfo> e)
         {
+            MediaInfoApi.QueueOpticalRecovery(e.Argument.Item, "Refresh Completed");
             if (_libraryManager.IsScanRunning) return;
 
             var options = ExperienceEnhanceStore.GetOptions();
@@ -320,6 +321,7 @@ namespace StrmAssistant
 
         private void OnItemUpdated(object sender, ItemChangeEventArgs e)
         {
+            MediaInfoApi.QueueOpticalRecovery(e.Item, "Item Updated");
             if (MetadataEnhanceStore.GetOptions().EnhanceMovieDbPerson &&
                 (e.UpdateReason & (ItemUpdateType.MetadataDownload | ItemUpdateType.MetadataImport)) != 0)
             {

@@ -107,7 +107,7 @@ namespace StrmAssistant.Common
             CancellationToken cancellationToken)
         {
             var current = _libraryManager.GetItemById(item.InternalId) ?? item;
-            if (OpticalMediaInfoApi.IsIso(current.Path, current.Container))
+            if (Plugin.MediaInfoApi.IsKnownOpticalItem(current))
             {
                 _logger.Info("IntroFingerprintExtract - ISO fingerprint not supported: item " + current.InternalId);
                 return Task.FromResult<Tuple<string, bool>>(null);
@@ -291,7 +291,7 @@ namespace StrmAssistant.Common
 
         public bool IsExtractNeeded(BaseItem item)
         {
-            return !OpticalMediaInfoApi.IsIso(item.Path, item.Container) && !Plugin.ChapterApi.HasIntro(item) &&
+            return !Plugin.MediaInfoApi.IsKnownOpticalItem(item) && !Plugin.ChapterApi.HasIntro(item) &&
                    string.IsNullOrEmpty(_itemRepository.GetIntroDetectionFailureResult(item.InternalId));
         }
 
@@ -328,7 +328,7 @@ namespace StrmAssistant.Common
 
             var isModSupported = Plugin.Instance.IsModSupported;
             var items = _libraryManager.GetItemList(itemsFingerprintQuery).Where(i => isModSupported || !i.IsShortcut)
-                .OfType<Episode>().ToList();
+                .OfType<Episode>().Where(i => !Plugin.MediaInfoApi.IsKnownOpticalItem(i)).ToList();
 
             return items;
         }
@@ -386,7 +386,7 @@ namespace StrmAssistant.Common
 
             var isModSupported = Plugin.Instance.IsModSupported;
             var items = _libraryManager.GetItemList(itemsFingerprintQuery).Where(i => isModSupported || !i.IsShortcut)
-                .OfType<Episode>().ToList();
+                .OfType<Episode>().Where(i => !Plugin.MediaInfoApi.IsKnownOpticalItem(i)).ToList();
 
             return items;
         }
@@ -434,10 +434,13 @@ namespace StrmAssistant.Common
                 HasIntroDetectionFailure = false,
                 HasAudioStream = true
             };
-            var allEpisodes = season.GetEpisodes(episodeQuery).Items.OfType<Episode>().ToArray();
+            var allEpisodes = season.GetEpisodes(episodeQuery).Items.OfType<Episode>()
+                .Where(e => !Plugin.MediaInfoApi.IsKnownOpticalItem(e)).ToArray();
 
             episodeQuery.WithoutChapterMarkers = new[] { MarkerType.IntroStart };
-            var episodesWithoutMarkers = season.GetEpisodes(episodeQuery).Items.OfType<Episode>().ToList();
+            var episodesWithoutMarkers = season.GetEpisodes(episodeQuery).Items.OfType<Episode>()
+                .Where(e => !Plugin.MediaInfoApi.IsKnownOpticalItem(e)).ToList();
+            if (allEpisodes.Length == 0 || episodesWithoutMarkers.Count == 0) return;
 
             var seasonFingerprintInfo = await GetAllFingerprintFilesForSeason(season,
                 allEpisodes, libraryOptions, directoryService, cancellationToken).ConfigureAwait(false);

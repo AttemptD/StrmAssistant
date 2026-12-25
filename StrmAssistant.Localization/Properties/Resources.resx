@@ -751,4 +751,16 @@
   </data>
   <data name="MediaInfoExtractOptions_EnableIsoExtraction" xml:space="preserve"><value>Extract ISO media information</value></data>
   <data name="MediaInfoExtractOptions_EnableIsoExtraction_Description" xml:space="preserve"><value>Read DVD and Blu-ray ISO main-title metadata, including HTTP range-capable STRM targets. Does not capture disc images or decrypt protected discs.</value></data>
+  <data name="QueueStatus_Title" xml:space="preserve"><value>Extraction task status</value></data>
+  <data name="QueueStatus_NotRun" xml:space="preserve"><value>No extraction task has run yet</value></data>
+  <data name="QueueStatus_Running" xml:space="preserve"><value>Running</value></data>
+  <data name="QueueStatus_Interrupted" xml:space="preserve"><value>Interrupted; pending work will resume</value></data>
+  <data name="QueueStatus_Cancelled" xml:space="preserve"><value>Cancelled; pending work will resume</value></data>
+  <data name="QueueStatus_Completed" xml:space="preserve"><value>Last run finished</value></data>
+  <data name="QueueStatus_CheckpointUnavailable" xml:space="preserve"><value>Durable checkpoint unavailable</value></data>
+  <data name="QueueStatus_Counts" xml:space="preserve"><value>Total / pending / running</value></data>
+  <data name="QueueStatus_Results" xml:space="preserve"><value>Newly extracted / cache restored or reused / skipped</value></data>
+  <data name="QueueStatus_Problems" xml:space="preserve"><value>Failed / incomplete (retry on next run)</value></data>
+  <data name="QueueStatus_Order" xml:space="preserve"><value>Resumed / retried / new candidates</value></data>
+  <data name="QueueStatus_Refresh" xml:space="preserve"><value>Refresh extraction statistics</value></data>
 </root>

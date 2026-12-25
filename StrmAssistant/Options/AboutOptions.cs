@@ -41,7 +41,8 @@ namespace StrmAssistant.Options
             {
                 var parts = informationalVersion.Split('+');
                 var shortCommitHash = parts.Length > 1 && parts[1].Length >= 7 ? parts[1].Substring(0, 7) : "n/a";
-                return $"{fullVersion}+{shortCommitHash}";
+                var displayVersion = string.IsNullOrWhiteSpace(parts[0]) ? fullVersion : parts[0];
+                return $"{displayVersion}+{shortCommitHash}";
             }
 
             return fullVersion;
@@ -65,7 +66,7 @@ namespace StrmAssistant.Options
                     PrimaryText = $"{Resources.Repo_Link}: AttemptD/StrmAssistant",
                     Icon = IconNames.code,
                     IconMode = ItemListIconMode.SmallRegular,
-                    HyperLink = "https://github.com/AttemptD/StrmAssistant/tree/emby-4.10-community",
+                    HyperLink = "https://github.com/AttemptD/StrmAssistant",
                 });
 
             VersionInfoList.Add(

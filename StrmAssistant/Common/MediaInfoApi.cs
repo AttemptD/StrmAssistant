@@ -15,6 +15,7 @@ using StrmAssistant.Mod;
 using StrmAssistant.Common.Optical;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -22,7 +23,7 @@ using System.Threading.Tasks;
 
 namespace StrmAssistant.Common
 {
-    public class MediaInfoApi
+    public partial class MediaInfoApi
     {
         private readonly ILogger _logger;
         private readonly ILibraryManager _libraryManager;
@@ -219,6 +220,16 @@ namespace StrmAssistant.Common
 
             if (!Plugin.LibraryApi.IsLibraryInScope(workItem)) return false;
 
+            if (workItem is Video && IsKnownOpticalItem(workItem))
+            {
+                var active = ReadActiveOpticalEntry(workItem);
+                // Do not replace a good portable media-info backup with a partial native refresh result.
+                if (active != null && !HasCurrentOpticalMain(workItem, active.Catalog))
+                {
+                    _logger.Info("ISO MediaInfo - serialization skipped while native metadata is incomplete: item " + workItem.InternalId);
+                    return false;
+                }
+            }
             if (!Plugin.LibraryApi.HasMediaInfo(workItem))
             {
                 _logger.Info("MediaInfoPersist - Serialization Skipped - No MediaInfo (" + source + ")");
@@ -337,9 +348,12 @@ namespace StrmAssistant.Common
         {
             public string Identity { get; set; }
             public OpticalDiscInfo Catalog { get; set; }
+            public OpticalMainSnapshot MainSnapshot { get; set; }
+            public string SourceStamp { get; set; }
+            public string SourceValidator { get; set; }
         }
         private static string OpticalCachePath(BaseItem item) => Path.Combine(Plugin.Instance.ApplicationPaths.DataPath,"strmassistant-optical",item.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture)+".json");
-        private static string OpticalIdentity(BaseItem item)
+        internal static string OpticalIdentity(BaseItem item)
         {
             var local=new FileInfo(item.Path);var stamp=local.Exists?local.LastWriteTimeUtc.Ticks+":"+local.Length:"remote";
             using var sha=System.Security.Cryptography.SHA256.Create();
@@ -352,21 +366,31 @@ namespace StrmAssistant.Common
             var temp=Path.Combine(folder,".strmassistant-"+Guid.NewGuid().ToString("N")+".tmp");
             try
             {
-                File.WriteAllText(temp,System.Text.Json.JsonSerializer.Serialize(info,new System.Text.Json.JsonSerializerOptions{WriteIndented=true}));
+                var json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(info,new System.Text.Json.JsonSerializerOptions{WriteIndented=true});
+                if (json.Length > 16 * 1024 * 1024) throw new IOException("Optical cache size limit exceeded.");
+                File.WriteAllBytes(temp,json);
                 if(notify)ChangeSidecar(path,()=>File.Move(temp,path,true));else File.Move(temp,path,true);
             }
             finally{try{File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}}
         }
         // Active server metadata is kept inside Emby's writable data folder, even if portable sidecars are disabled.
         // The optional backup follows the existing MediaInfo JSON root and never forces media-folder write permission.
-        internal void SaveOpticalDiscInfo(BaseItem item, OpticalDiscInfo info)
+        internal bool SaveOpticalDiscInfo(BaseItem item, OpticalDiscInfo info, OpticalMainSnapshot snapshot = null, string expectedStamp = null, bool writeBackup = true, string sourceValidator = null)
         {
-            try{WriteOpticalJson(OpticalCachePath(item),new OpticalCacheEntry{Identity=OpticalIdentity(item),Catalog=info},false);}
-            catch(Exception e){_logger.Warn("ISO MediaInfo - active catalog write failed: "+e.GetType().Name);}
-            if(Plugin.Instance.MediaInfoExtractStore.GetOptions().PersistMediaInfoMode==Options.MediaInfoExtractOptions.PersistMediaInfoOption.None.ToString())return;
+            try
+            {
+                var stamp = OpticalSourceStamp(item);
+                if (expectedStamp != null && !string.Equals(stamp, expectedStamp, StringComparison.Ordinal)) return false;
+                var previous = ReadActiveOpticalEntry(item);
+                WriteOpticalJson(OpticalCachePath(item), new OpticalCacheEntry { Identity=OpticalIdentity(item), SourceStamp=stamp, Catalog=info,
+                    MainSnapshot=snapshot ?? previous?.MainSnapshot, SourceValidator=sourceValidator ?? previous?.SourceValidator }, false);
+            }
+            catch(Exception e){_logger.Warn("ISO MediaInfo - active catalog write failed: "+e.GetType().Name); return false;}
+            if(!writeBackup || Plugin.Instance.MediaInfoExtractStore.GetOptions().PersistMediaInfoMode==Options.MediaInfoExtractOptions.PersistMediaInfoOption.None.ToString())return true;
             var path=GetOpticalDiscInfoPath(item);
             try{WriteOpticalJson(path,info,true);_logger.Info("ISO MediaInfo - catalog saved: "+path);}
             catch(Exception e){_logger.Warn("ISO MediaInfo - catalog backup write failed: "+e.GetType().Name+" - "+path);}
+            return true;
         }
         private static bool ReadableOpticalJson(string path)
         {var file=new FileInfo(path);return file.Exists&&file.Length>0&&file.Length<=16*1024*1024;}
@@ -376,12 +400,10 @@ namespace StrmAssistant.Common
         {
             try
             {
-                var path=OpticalCachePath(item);
-                if(ReadableOpticalJson(path))
-                {
-                    var entry=System.Text.Json.JsonSerializer.Deserialize<OpticalCacheEntry>(File.ReadAllText(path));
-                    if(entry?.Identity==OpticalIdentity(item)&&ValidateOpticalDiscInfo(entry.Catalog)!=null)return entry.Catalog;
-                }
+                var entry = ReadActiveOpticalEntry(item);
+                if (entry != null) return entry.Catalog;
+                // A present active entry whose identity changed must never fall through to an older backup.
+                if (File.Exists(OpticalCachePath(item))) return null;
             }
             catch(Exception e) when(e is IOException||e is UnauthorizedAccessException||e is System.Text.Json.JsonException||e is ArgumentException){ }
             try

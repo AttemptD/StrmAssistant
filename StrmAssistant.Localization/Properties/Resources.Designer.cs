@@ -2074,5 +2074,17 @@ namespace StrmAssistant.Properties {
                 return ResourceManager.GetString("Wiki_Link", resourceCulture);
             }
         }
+        public static string QueueStatus_Title => ResourceManager.GetString("QueueStatus_Title", resourceCulture);
+        public static string QueueStatus_NotRun => ResourceManager.GetString("QueueStatus_NotRun", resourceCulture);
+        public static string QueueStatus_Running => ResourceManager.GetString("QueueStatus_Running", resourceCulture);
+        public static string QueueStatus_Interrupted => ResourceManager.GetString("QueueStatus_Interrupted", resourceCulture);
+        public static string QueueStatus_Cancelled => ResourceManager.GetString("QueueStatus_Cancelled", resourceCulture);
+        public static string QueueStatus_Completed => ResourceManager.GetString("QueueStatus_Completed", resourceCulture);
+        public static string QueueStatus_CheckpointUnavailable => ResourceManager.GetString("QueueStatus_CheckpointUnavailable", resourceCulture);
+        public static string QueueStatus_Counts => ResourceManager.GetString("QueueStatus_Counts", resourceCulture);
+        public static string QueueStatus_Results => ResourceManager.GetString("QueueStatus_Results", resourceCulture);
+        public static string QueueStatus_Problems => ResourceManager.GetString("QueueStatus_Problems", resourceCulture);
+        public static string QueueStatus_Order => ResourceManager.GetString("QueueStatus_Order", resourceCulture);
+        public static string QueueStatus_Refresh => ResourceManager.GetString("QueueStatus_Refresh", resourceCulture);
     }
 }

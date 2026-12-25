@@ -1,12 +1,14 @@
 using Emby.Media.Common.Extensions;
 using Emby.Web.GenericEdit;
 using Emby.Web.GenericEdit.Common;
+using Emby.Web.GenericEdit.Elements;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Attributes;
 using MediaBrowser.Model.LocalizationAttributes;
 using MediaBrowser.Model.MediaInfo;
 using StrmAssistant.Common;
 using StrmAssistant.Properties;
+using StrmAssistant.ScheduledTask;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -18,6 +20,45 @@ namespace StrmAssistant.Options
     {
         [DisplayNameL("PluginOptions_EditorTitle_Strm_Extract", typeof(Resources))]
         public override string EditorTitle => Resources.PluginOptions_EditorTitle_Strm_Extract;
+
+        // Native read-only status rows are rebuilt when opening/refreshing the page. They
+        // are never a source of task state and are cleared before persisting settings.
+        public StatusItem ExtractionTaskState { get; set; } = new StatusItem();
+        public StatusItem ExtractionTaskCounts { get; set; } = new StatusItem();
+        public StatusItem ExtractionTaskResults { get; set; } = new StatusItem();
+        public StatusItem ExtractionTaskProblems { get; set; } = new StatusItem();
+        public StatusItem ExtractionTaskOrder { get; set; } = new StatusItem();
+        public ButtonItem RefreshExtractionStatistics { get; set; } = new ButtonItem { Icon = IconNames.refresh, Data1 = "RefreshExtractionStatistics" };
+
+        internal void ClearExtractionTaskStatistics()
+        {
+            ExtractionTaskState = new StatusItem();
+            ExtractionTaskCounts = new StatusItem();
+            ExtractionTaskResults = new StatusItem();
+            ExtractionTaskProblems = new StatusItem();
+            ExtractionTaskOrder = new StatusItem();
+            RefreshExtractionStatistics = new ButtonItem { Icon = IconNames.refresh, Data1 = "RefreshExtractionStatistics" };
+        }
+
+        internal void UpdateExtractionTaskStatistics()
+        {
+            var status = ExtractMediaInfoTask.GetStatus();
+            var state = !status.StartedAtUtc.HasValue ? Resources.QueueStatus_NotRun :
+                status.IsRunning ? Resources.QueueStatus_Running : status.WasInterrupted ? Resources.QueueStatus_Interrupted :
+                status.WasCancelled ? Resources.QueueStatus_Cancelled : Resources.QueueStatus_Completed;
+            if (!status.CheckpointAvailable) state += " · " + Resources.QueueStatus_CheckpointUnavailable;
+            var warning = !status.CheckpointAvailable || status.WasInterrupted || status.WasCancelled || status.Failed > 0 || status.Incomplete > 0;
+            ExtractionTaskState = new StatusItem
+            {
+                Caption = Resources.QueueStatus_Title, StatusText = state,
+                Status = warning ? ItemStatus.Warning : status.IsRunning ? ItemStatus.InProgress : status.StartedAtUtc.HasValue ? ItemStatus.Succeeded : ItemStatus.None
+            };
+            ExtractionTaskCounts = new StatusItem { Caption = Resources.QueueStatus_Counts, StatusText = $"{status.Total} / {status.Pending} / {status.Running}" };
+            ExtractionTaskResults = new StatusItem { Caption = Resources.QueueStatus_Results, StatusText = $"{status.Extracted} / {status.RestoredOrReused} / {status.Skipped}" };
+            ExtractionTaskProblems = new StatusItem { Caption = Resources.QueueStatus_Problems, StatusText = $"{status.Failed} / {status.Incomplete}", Status = status.Failed + status.Incomplete > 0 ? ItemStatus.Warning : ItemStatus.None };
+            ExtractionTaskOrder = new StatusItem { Caption = Resources.QueueStatus_Order, StatusText = $"{status.ResumedFromPrevious} / {status.RetriedFromPrevious} / {status.NewItems}" };
+            RefreshExtractionStatistics = new ButtonItem { Caption = Resources.QueueStatus_Refresh, Icon = IconNames.refresh, Data1 = "RefreshExtractionStatistics" };
+        }
 
         [DisplayNameL("PluginOptions_IncludeExtra_Include_Extra", typeof(Resources))]
         [DescriptionL("PluginOptions_IncludeExtra_Include_media_extras_to_extract__Default_is_False_", typeof(Resources))]

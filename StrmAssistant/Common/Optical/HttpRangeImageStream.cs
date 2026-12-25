@@ -76,6 +76,17 @@ namespace StrmAssistant.Common.Optical
             _cache.Add(start, (_block, _blockLength)); _recent.AddLast(start);
             if (_recent.Count > 16) { _cache.Remove(_recent.First.Value); _recent.RemoveFirst(); }
         }
+        // Hash a strong validator only; opaque HTTP metadata must not be exposed or logged.
+        internal string SourceValidator
+        {
+            get
+            {
+                var value = _etag != null ? "etag:" + _etag : _lastModified.HasValue ? "modified:" + _lastModified.Value.ToUniversalTime().Ticks : null;
+                if (value == null) return null;
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                return Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(value)));
+            }
+        }
         public override bool CanRead => true;
         public override bool CanSeek => true;
         public override bool CanWrite => false;

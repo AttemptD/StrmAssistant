@@ -664,4 +664,16 @@
   </data>
   <data name="MediaInfoExtractOptions_EnableIsoExtraction" xml:space="preserve"><value>提取 ISO 原盘媒体信息</value></data>
   <data name="MediaInfoExtractOptions_EnableIsoExtraction_Description" xml:space="preserve"><value>读取 DVD 和蓝光 ISO 主播放标题的媒体信息，支持 HTTP Range 的 STRM 目标；不生成原盘截图，不解密受保护光盘。</value></data>
+  <data name="QueueStatus_Title" xml:space="preserve"><value>媒体信息提取任务状态</value></data>
+  <data name="QueueStatus_NotRun" xml:space="preserve"><value>尚未执行媒体信息提取</value></data>
+  <data name="QueueStatus_Running" xml:space="preserve"><value>正在处理</value></data>
+  <data name="QueueStatus_Interrupted" xml:space="preserve"><value>上次中断，待处理项可继续</value></data>
+  <data name="QueueStatus_Cancelled" xml:space="preserve"><value>已取消，待处理项可继续</value></data>
+  <data name="QueueStatus_Completed" xml:space="preserve"><value>上次任务已结束</value></data>
+  <data name="QueueStatus_CheckpointUnavailable" xml:space="preserve"><value>断点记录暂不可用</value></data>
+  <data name="QueueStatus_Counts" xml:space="preserve"><value>总数 / 待处理 / 处理中</value></data>
+  <data name="QueueStatus_Results" xml:space="preserve"><value>新提取 / 缓存恢复或复用 / 跳过</value></data>
+  <data name="QueueStatus_Problems" xml:space="preserve"><value>失败 / 未完整（下次重试）</value></data>
+  <data name="QueueStatus_Order" xml:space="preserve"><value>继续上次 / 重试 / 新任务</value></data>
+  <data name="QueueStatus_Refresh" xml:space="preserve"><value>刷新提取统计</value></data>
 </root>
