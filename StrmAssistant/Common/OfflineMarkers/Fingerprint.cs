@@ -98,13 +98,17 @@ namespace StrmAssistant.Common.OfflineMarkers
         private static bool Similar(Frame a, Frame b) => a.Valid && b.Valid && BitOperations.PopCount(a.Bits^b.Bits)<=8;
         // Examine offset diagonals; bounded windows and per-season cohorts bound CPU.
         // A match must be long, dense, and spectrally changing, not a repeated static tone.
-        public static List<Match> MatchPair(Frame[] a,Frame[] b,int maxLength,bool credits,CancellationToken token)
+        public static List<Match> MatchPair(Frame[] a,Frame[] b,int maxLength,bool credits,CancellationToken token, Action<double> progress = null)
         {
             const int min=20*FramesPerSecond, gap=6; // < 1 sec mismatch tolerated
             var results=new List<Match>();
             for(int offset= -a.Length+min;offset<=b.Length-min;offset++)
             {
-                if((offset&31)==0)token.ThrowIfCancellationRequested();
+                if((offset&31)==0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    progress?.Invoke((offset+a.Length-min)/(double)Math.Max(1,a.Length+b.Length-2*min));
+                }
                 int first=Math.Max(0,-offset),last=Math.Min(a.Length,b.Length-offset);
                 int anchors=0;
                 for(int i=first;i<last;i+=4)
@@ -144,6 +148,7 @@ namespace StrmAssistant.Common.OfflineMarkers
                 best.Add(r);
                 if(best.Count>=4)break;
             }
+            progress?.Invoke(1);
             return best;
         }
         private static bool Terminal(Frame[] frames,int end)

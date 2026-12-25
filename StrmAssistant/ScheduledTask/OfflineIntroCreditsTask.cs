@@ -12,6 +12,7 @@ using StrmAssistant.Options;
 using StrmAssistant.Properties;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -83,13 +84,60 @@ namespace StrmAssistant.ScheduledTask
         public async Task Execute(CancellationToken cancellationToken,IProgress<double> progress)
         {
             if(!MarkerTaskGate.Wait(0)){_log.Warn("OfflineMarkers - another marker task already running");return;}
-            int done=0,total=0,failed=0,skipped=0,uncertain=0,intros=0,credits=0,preview=0,reused=0;
+            int done=0,total=0,failed=0,skipped=0,uncertain=0,intros=0,credits=0,preview=0,reused=0,inspected=0,fingerprinted=0;
             bool previewOnly=true,started=false,completed=false;
             FingerprintCache cache=null;
+            var meter=new OfflineMarkerProgress();
             var startedUtc=DateTimeOffset.UtcNow;
+            DateTimeOffset lastSave=DateTimeOffset.MinValue,lastReport=DateTimeOffset.MinValue;
+            string phase="prepare";
+            long? currentId=null;
+            int stepCurrent=0,stepTotal=0,stepElapsed=0;
+            double shownPercent=0;
             void UpdateStatus(string state,bool persist) => OfflineMarkerStatusStore.Set(new OfflineMarkerStatus
             {State=state,StartedUtc=startedUtc,FinishedUtc=state=="running"?null:(DateTimeOffset?)DateTimeOffset.UtcNow,
-                Preview=previewOnly,Total=total,Processed=done,Intros=intros,Credits=credits,Uncertain=uncertain,Skipped=skipped,Failed=failed,Reused=reused},persist);
+                Preview=previewOnly,Total=total,Processed=done,Intros=intros,Credits=credits,Uncertain=uncertain,Skipped=skipped,Failed=failed,Reused=reused,
+                Percent=shownPercent,Inspected=inspected,Fingerprinted=fingerprinted,Phase=phase,CurrentItemId=currentId,StepCurrent=stepCurrent,StepTotal=stepTotal,
+                StepElapsedSeconds=stepElapsed,UpdatedUtc=DateTimeOffset.UtcNow},persist);
+            void Report(double partial=0,bool force=false)
+            {
+                var now=DateTimeOffset.UtcNow;
+                if(!force && (now-lastReport).TotalMilliseconds<500)return;
+                lastReport=now;shownPercent=meter.Percent(partial);
+                progress.Report(shownPercent);
+                bool persist=force || (now-lastSave).TotalSeconds>=5;
+                if(persist)lastSave=now;
+                UpdateStatus("running",persist);
+            }
+            void SkipCompleted(int count)
+            {skipped+=count;done+=count;inspected+=count;meter.Advance(count);phase="skip";currentId=null;stepCurrent=stepTotal=stepElapsed=0;Report(force:true);}
+            async Task<Fingerprint.Frame[]> ReadWindow(Episode e, IFfmpegConfiguration config,string source,double start,int length,bool ending)
+            {
+                phase=ending?"tail":"head";currentId=e.InternalId;stepCurrent=0;stepTotal=length;stepElapsed=0;
+                double offset=ending?OfflineMarkerProgress.WindowWeight:0;
+                bool remote=Uri.TryCreate(source,UriKind.Absolute,out var uri) && (uri.Scheme=="http"||uri.Scheme=="https");
+                var watch=Stopwatch.StartNew();int decoded=0,lastHeartbeat=0;
+                _log.Info($"OfflineMarkers - probe start, item {e.InternalId}, phase {phase}, {(remote?"HTTP":"local")}, window {length}s, timeout 120s, inspected {inspected}/{total}");
+                Report(offset,true);
+                var read=AudioWindowReader.ReadAsync(config,source,start,length,cancellationToken,x=>Volatile.Write(ref decoded,x));
+                while(!read.IsCompleted)
+                {
+                    // Keep the progress/status responsive even when a distant server sends no bytes.
+                    await Task.WhenAny(read,Task.Delay(1000)).ConfigureAwait(false);
+                    stepCurrent=Math.Min(length,Volatile.Read(ref decoded));stepElapsed=(int)watch.Elapsed.TotalSeconds;
+                    Report(offset+OfflineMarkerProgress.WindowWeight*Math.Min(.99,stepCurrent/(double)Math.Max(1,length)));
+                    if(stepElapsed-lastHeartbeat>=15)
+                    {
+                        lastHeartbeat=stepElapsed;
+                        _log.Info($"OfflineMarkers - probe progress, item {e.InternalId}, phase {phase}, decoded {stepCurrent}/{length}s, elapsed {stepElapsed}s, overall {shownPercent:F3}%");
+                    }
+                }
+                var result=await read.ConfigureAwait(false);
+                stepCurrent=Math.Min(length,Volatile.Read(ref decoded));stepElapsed=(int)watch.Elapsed.TotalSeconds;
+                _log.Info($"OfflineMarkers - probe finished, item {e.InternalId}, phase {phase}, decoded {stepCurrent}/{length}s, elapsed {stepElapsed}s");
+                Report(offset+OfflineMarkerProgress.WindowWeight,true);
+                return result;
+            }
 
             try
             {
@@ -103,24 +151,25 @@ namespace StrmAssistant.ScheduledTask
                     (scope.Length==0||scope.Contains(f.ItemId)||scope.Contains(f.Id))).ToList();
                 var paths=folders.SelectMany(f=>f.Locations).Where(x=>!string.IsNullOrWhiteSpace(x)).Select(x=>x.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar).Distinct().ToArray();
                 if(paths.Length==0){_log.Info("OfflineMarkers - no matching TV library");progress.Report(100);return;}
+                started=true;phase="prepare";Report(force:true);
                 var blacklist=Plugin.FingerprintApi.GetAllBlacklistSeasons();
                 var episodes=_library.GetItemList(new InternalItemsQuery{IncludeItemTypes=new[]{nameof(Episode)},Recursive=true,PathStartsWithAny=paths,
                     GroupByPresentationUniqueKey=false,MinRunTimeTicks=TimeSpan.FromMinutes(3).Ticks,HasPath=true,IsLocked=false})
                     .OfType<Episode>().Where(e=>e.ParentId>0 && e.IndexNumber.HasValue && e.IndexNumber>0 && e.ParentIndexNumber!=0 &&
                     !blacklist.Contains(e.ParentId)&&!Plugin.MediaInfoApi.IsKnownOpticalItem(e)&&InScope(e,paths))
                     .GroupBy(e=>e.InternalId).Select(g=>g.First()).ToList();
-                total=episodes.Count;
+                total=episodes.Count;meter.Total=total;
                 cache=new FingerprintCache(Path.Combine(Plugin.Instance.ApplicationPaths.DataPath,"strmassistant-offline-fingerprints"));
                 cache.Trim();
-                started=true;UpdateStatus("running",true);
+                Report(force:true);
                 _log.Info($"OfflineMarkers - start, episodes {total}, libraries {folders.Count}, preview {previewOnly}");
                 foreach(var season in episodes.GroupBy(e=>e.ParentId))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     // Multiple cuts of same episode must not count as independent evidence.
                     var ordered=season.GroupBy(e=>e.IndexNumber).Where(g=>g.Count()==1).Select(g=>g.Single()).OrderBy(e=>e.IndexNumber).ToList();
-                    int omitted=season.Count()-ordered.Count;skipped+=omitted;done+=omitted;
-                    if(ordered.Count<3){skipped+=ordered.Count;done+=ordered.Count;progress.Report(100d*done/Math.Max(1,total));continue;}
+                    int omitted=season.Count()-ordered.Count;if(omitted>0)SkipCompleted(omitted);
+                    if(ordered.Count<3){SkipCompleted(ordered.Count);continue;}
                     // Non-overlapping bounded cohorts, fold a small final remainder into the previous cohort.
                     for(int offset=0;offset<ordered.Count;)
                     {
@@ -128,15 +177,17 @@ namespace StrmAssistant.ScheduledTask
                         if(ordered.Count-offset-take==1 || ordered.Count-offset-take==2)take=ordered.Count-offset;
                         var cohort=ordered.GetRange(offset,take);offset+=take;
                         if(cohort.All(e=>{var c=_repo.GetChapters(e);return HasIntro(c)&&HasCredits(c);}))
-                        {skipped+=cohort.Count;done+=cohort.Count;progress.Report(100d*done/Math.Max(1,total));continue;}
+                        {SkipCompleted(cohort.Count);continue;}
                         var samples=new List<Sample>();
                         foreach(var e in cohort)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
+                            bool probeOk=false;
+                            phase="resolve";currentId=e.InternalId;stepCurrent=0;stepTotal=0;stepElapsed=0;Report(force:true);
                             try
                             {
                                 var source=Resolve(e);
-                                if(source==null){skipped++;done++;continue;}
+                                if(source==null){skipped++;done++;_log.Info($"OfflineMarkers - skipped unsupported item {e.InternalId}");continue;}
                                 var runtime=TimeSpan.FromTicks(e.RunTimeTicks??0).TotalSeconds;
                                 // Head and tail never overlap, even for short episodes.
                                 int head=(int)Math.Min(480,Math.Floor(runtime*.40));
@@ -150,11 +201,11 @@ namespace StrmAssistant.ScheduledTask
                                 bool local=Path.IsPathRooted(source)&&File.Exists(source);
                                 string key=local?FingerprintCache.Key(identity,targetIdentity,head,tail):null;
                                 bool fromCache=local&&cache.TryRead(e.InternalId,key,out sample.Head,out sample.Tail);
-                                if(fromCache)reused++;
+                                if(fromCache){reused++;phase="cache";Report(force:true);}
                                 else
                                 {
-                                    sample.Head=await AudioWindowReader.ReadAsync(config,source,0,head,cancellationToken).ConfigureAwait(false);
-                                    sample.Tail=await AudioWindowReader.ReadAsync(config,source,tailStart,tail,cancellationToken).ConfigureAwait(false);
+                                    sample.Head=await ReadWindow(e,config,source,0,head,false).ConfigureAwait(false);
+                                    sample.Tail=await ReadWindow(e,config,source,tailStart,tail,true).ConfigureAwait(false);
                                 }
                                 // Require decoded duration to agree with catalog. A truncated/network-short
                                 // tail is not evidence of the actual ending.
@@ -162,25 +213,48 @@ namespace StrmAssistant.ScheduledTask
                                 {failed++;done++;_log.Warn($"OfflineMarkers - incomplete window, item {e.InternalId}");continue;}
                                 if(local && !fromCache && Identity(e)==identity && TargetIdentity(source)==targetIdentity)
                                     cache.Write(e.InternalId,key,sample.Head,sample.Tail);
-                                samples.Add(sample);
+                                samples.Add(sample);probeOk=true;fingerprinted++;
                             }
                             catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested){throw;}
-                            catch(Exception ex){failed++;done++;_log.Warn($"OfflineMarkers - unreadable item {e.InternalId}: {ex.GetType().Name}");}
+                            catch(Exception ex){failed++;done++;_log.Warn($"OfflineMarkers - unreadable item {e.InternalId}, phase {phase}, elapsed {stepElapsed}s: {ex.GetType().Name}");}
+                            finally
+                            {
+                                if(!cancellationToken.IsCancellationRequested)
+                                {
+                                    inspected++;meter.Advance(probeOk?OfflineMarkerProgress.ProbeWeight:1);
+                                    phase="probe_done";Report(force:true);
+                                }
+                            }
                         }
+                        int pairs=samples.Count*(samples.Count-1)/2,completedPairs=0;
+                        double pairWeight=pairs>0?OfflineMarkerProgress.CompareWeight*samples.Count/pairs:0;
+                        phase="compare";currentId=null;stepCurrent=0;stepTotal=pairs;stepElapsed=0;
+                        Report(force:true);
+                        _log.Info($"OfflineMarkers - matching {samples.Count} sampled episodes, pairs {pairs}, inspected {inspected}/{total}");
+                        if(pairs==0){meter.Advance(OfflineMarkerProgress.CompareWeight*samples.Count);Report(force:true);}
+                        var pairWatch=Stopwatch.StartNew();
                         for(int i=0;i<samples.Count;i++)
                         for(int j=i+1;j<samples.Count;j++)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                             var a=samples[i];var b=samples[j];
-                            if(a.SourceIdentity==b.SourceIdentity)continue;
-                            foreach(var m in Fingerprint.MatchPair(a.Head,b.Head,180*Fingerprint.FramesPerSecond,false,cancellationToken))
-                            {a.IntroVotes.Add(new Fingerprint.Vote(j,m.A));b.IntroVotes.Add(new Fingerprint.Vote(i,m.B));}
-                            foreach(var m in Fingerprint.MatchPair(a.Tail,b.Tail,360*Fingerprint.FramesPerSecond,true,cancellationToken))
-                            {a.CreditVotes.Add(new Fingerprint.Vote(j,m.A));b.CreditVotes.Add(new Fingerprint.Vote(i,m.B));}
+                            if(a.SourceIdentity!=b.SourceIdentity)
+                            {
+                                foreach(var m in Fingerprint.MatchPair(a.Head,b.Head,180*Fingerprint.FramesPerSecond,false,cancellationToken,x=>{
+                                    stepElapsed=(int)pairWatch.Elapsed.TotalSeconds;Report(pairWeight*.5*x);
+                                }))
+                                {a.IntroVotes.Add(new Fingerprint.Vote(j,m.A));b.IntroVotes.Add(new Fingerprint.Vote(i,m.B));}
+                                foreach(var m in Fingerprint.MatchPair(a.Tail,b.Tail,360*Fingerprint.FramesPerSecond,true,cancellationToken,x=>{
+                                    stepElapsed=(int)pairWatch.Elapsed.TotalSeconds;Report(pairWeight*(.5+.5*x));
+                                }))
+                                {a.CreditVotes.Add(new Fingerprint.Vote(j,m.A));b.CreditVotes.Add(new Fingerprint.Vote(i,m.B));}
+                            }
+                            meter.Advance(pairWeight);stepCurrent=++completedPairs;Report();
                         }
                         foreach(var s in samples)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
+                            phase=previewOnly?"preview":"write";currentId=s.Episode.InternalId;stepCurrent=0;stepTotal=0;stepElapsed=0;Report(force:true);
                             try
                             {
                                 var current=_library.GetItemById(s.Episode.InternalId) as Episode;
@@ -231,11 +305,11 @@ namespace StrmAssistant.ScheduledTask
                                 _log.Info($"OfflineMarkers - {(dryRun?"candidate":"saved")}, item {current.InternalId}: "+string.Join(", ",added.Select(c=>$"{c.MarkerType}={TimeSpan.FromTicks(c.StartPositionTicks):c}")));
                             }
                             catch(Exception ex){failed++;_log.Warn($"OfflineMarkers - marker write/check failed, item {s.Episode.InternalId}: {ex.GetType().Name}");}
-                            finally{done++;progress.Report(100d*done/Math.Max(1,total));UpdateStatus("running",false);}
+                            finally{done++;meter.Advance(OfflineMarkerProgress.FinishWeight);Report(force:true);}
                         }
                     }
                 }
-                progress.Report(100);completed=true;
+                shownPercent=meter.Percent(completed:true);progress.Report(shownPercent);completed=true;phase="finished";currentId=null;stepCurrent=0;stepTotal=0;stepElapsed=0;
             }
             finally
             {

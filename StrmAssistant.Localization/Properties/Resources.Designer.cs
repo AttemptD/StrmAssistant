@@ -40,6 +40,18 @@ namespace StrmAssistant.Properties {
 
         public static string OfflineMarkers_Cache => ResourceManager.GetString("OfflineMarkers_Cache", resourceCulture);
 
+        public static string OfflineMarkers_Progress => ResourceManager.GetString("OfflineMarkers_Progress", resourceCulture);
+        public static string OfflineMarkers_Phase => ResourceManager.GetString("OfflineMarkers_Phase", resourceCulture);
+        public static string OfflineMarkers_Updated => ResourceManager.GetString("OfflineMarkers_Updated", resourceCulture);
+        public static string OfflineMarkers_Phase_Prepare => ResourceManager.GetString("OfflineMarkers_Phase_Prepare", resourceCulture);
+        public static string OfflineMarkers_Phase_Resolve => ResourceManager.GetString("OfflineMarkers_Phase_Resolve", resourceCulture);
+        public static string OfflineMarkers_Phase_Head => ResourceManager.GetString("OfflineMarkers_Phase_Head", resourceCulture);
+        public static string OfflineMarkers_Phase_Tail => ResourceManager.GetString("OfflineMarkers_Phase_Tail", resourceCulture);
+        public static string OfflineMarkers_Phase_ProbeDone => ResourceManager.GetString("OfflineMarkers_Phase_ProbeDone", resourceCulture);
+        public static string OfflineMarkers_Phase_Compare => ResourceManager.GetString("OfflineMarkers_Phase_Compare", resourceCulture);
+        public static string OfflineMarkers_Phase_Skip => ResourceManager.GetString("OfflineMarkers_Phase_Skip", resourceCulture);
+        public static string OfflineMarkers_Elapsed => ResourceManager.GetString("OfflineMarkers_Elapsed", resourceCulture);
+
         private static global::System.Resources.ResourceManager resourceMan;
         
         private static global::System.Globalization.CultureInfo resourceCulture;

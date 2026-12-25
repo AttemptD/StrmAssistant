@@ -715,4 +715,37 @@
   <data name="OfflineMarkers_Cache" xml:space="preserve">
     <value>复用本地指纹集数</value>
   </data>
+  <data name="OfflineMarkers_Progress" xml:space="preserve">
+    <value>估算进度 · 已检查/总数 · 已获取指纹</value>
+  </data>
+  <data name="OfflineMarkers_Phase" xml:space="preserve">
+    <value>当前阶段 / 条目 / 子进度</value>
+  </data>
+  <data name="OfflineMarkers_Updated" xml:space="preserve">
+    <value>最后状态更新（服务端时间）</value>
+  </data>
+  <data name="OfflineMarkers_Phase_Prepare" xml:space="preserve">
+    <value>正在查询符合条件的剧集</value>
+  </data>
+  <data name="OfflineMarkers_Phase_Resolve" xml:space="preserve">
+    <value>正在定位媒体源</value>
+  </data>
+  <data name="OfflineMarkers_Phase_Head" xml:space="preserve">
+    <value>正在提取片头音频</value>
+  </data>
+  <data name="OfflineMarkers_Phase_Tail" xml:space="preserve">
+    <value>正在提取片尾音频</value>
+  </data>
+  <data name="OfflineMarkers_Phase_ProbeDone" xml:space="preserve">
+    <value>单集指纹检查结束</value>
+  </data>
+  <data name="OfflineMarkers_Phase_Compare" xml:space="preserve">
+    <value>正在跨集匹配</value>
+  </data>
+  <data name="OfflineMarkers_Phase_Skip" xml:space="preserve">
+    <value>跳过已有标记或不符合条件的剧集</value>
+  </data>
+  <data name="OfflineMarkers_Elapsed" xml:space="preserve">
+    <value>已耗时</value>
+  </data>
 </root>

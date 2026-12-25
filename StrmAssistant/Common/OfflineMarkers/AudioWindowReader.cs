@@ -11,7 +11,7 @@ namespace StrmAssistant.Common.OfflineMarkers
 {
     internal static class AudioWindowReader
     {
-        public static async Task<Fingerprint.Frame[]> ReadAsync(IFfmpegConfiguration config,string source,double start,int seconds,CancellationToken token)
+        public static async Task<Fingerprint.Frame[]> ReadAsync(IFfmpegConfiguration config,string source,double start,int seconds,CancellationToken token, Action<int> decodedSeconds = null)
         {
             using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
             limit.CancelAfter(TimeSpan.FromSeconds(120));
@@ -38,11 +38,16 @@ namespace StrmAssistant.Common.OfflineMarkers
                     if(n==0)break;
                     if(memory.Length+n>max)throw new IOException("Audio window exceeded expected size.");
                     memory.Write(buffer,0,n);
+                    decodedSeconds?.Invoke((int)(memory.Length/(Fingerprint.SampleRate*2L)));
                 }
                 await proc.WaitForExitAsync(ct).ConfigureAwait(false);
                 await stderr.ConfigureAwait(false);
                 if(proc.ExitCode!=0)throw new IOException("FFmpeg audio extraction failed.");
                 return Fingerprint.FromPcm(memory.ToArray(),ct);
+            }
+            catch(OperationCanceledException) when(!token.IsCancellationRequested)
+            {
+                throw new TimeoutException("Audio window exceeded 120-second budget.");
             }
             finally
             {

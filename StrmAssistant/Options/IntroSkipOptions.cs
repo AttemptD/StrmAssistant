@@ -44,6 +44,12 @@ namespace StrmAssistant.Options
         [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
         public StatusItem OfflineTaskState { get; set; } = new StatusItem();
         [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public StatusItem OfflineTaskProgress { get; set; } = new StatusItem();
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public StatusItem OfflineTaskPhase { get; set; } = new StatusItem();
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public StatusItem OfflineTaskUpdated { get; set; } = new StatusItem();
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
         public StatusItem OfflineTaskResults { get; set; } = new StatusItem();
         [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
         public StatusItem OfflineTaskProblems { get; set; } = new StatusItem();
@@ -54,7 +60,7 @@ namespace StrmAssistant.Options
 
         internal void ClearOfflineStatistics()
         {
-            OfflineTaskState = new StatusItem(); OfflineTaskResults = new StatusItem(); OfflineTaskProblems = new StatusItem(); OfflineTaskCache = new StatusItem();
+            OfflineTaskState = new StatusItem(); OfflineTaskProgress = new StatusItem(); OfflineTaskPhase = new StatusItem(); OfflineTaskUpdated = new StatusItem(); OfflineTaskResults = new StatusItem(); OfflineTaskProblems = new StatusItem(); OfflineTaskCache = new StatusItem();
             RefreshOfflineStatistics = new ButtonItem { Icon = IconNames.refresh, Data1 = "RefreshOfflineStatistics" };
         }
         internal void UpdateOfflineStatistics()
@@ -66,6 +72,28 @@ namespace StrmAssistant.Options
             if (value != null) state += " · " + (value.Preview ? Resources.OfflineMarkers_Preview : Resources.OfflineMarkers_Write);
             OfflineTaskState = new StatusItem { Caption = Resources.OfflineMarkers_Stats, StatusText = state,
                 Status = value?.State == "running" ? ItemStatus.InProgress : value?.State == "completed" ? ItemStatus.Succeeded : value == null ? ItemStatus.None : ItemStatus.Warning };
+            OfflineTaskProgress = new StatusItem { Caption = Resources.OfflineMarkers_Progress, StatusText = value == null ? "" :
+                $"{value.Percent:F3}% · {value.Inspected}/{value.Total} · {value.Fingerprinted}" };
+            var phase = value?.Phase switch
+            {
+                "prepare" => Resources.OfflineMarkers_Phase_Prepare,
+                "resolve" => Resources.OfflineMarkers_Phase_Resolve,
+                "head" => Resources.OfflineMarkers_Phase_Head,
+                "tail" => Resources.OfflineMarkers_Phase_Tail,
+                "cache" => Resources.OfflineMarkers_Cache,
+                "probe_done" => Resources.OfflineMarkers_Phase_ProbeDone,
+                "compare" => Resources.OfflineMarkers_Phase_Compare,
+                "preview" => Resources.OfflineMarkers_Preview,
+                "write" => Resources.OfflineMarkers_Write,
+                "skip" => Resources.OfflineMarkers_Phase_Skip,
+                "finished" => Resources.QueueStatus_Completed,
+                _ => ""
+            };
+            if (value?.CurrentItemId.HasValue == true) phase += " · ID " + value.CurrentItemId.Value;
+            if (value?.StepTotal > 0) phase += $" · {value.StepCurrent}/{value.StepTotal}" + (value.Phase == "head" || value.Phase == "tail" ? "s" : "");
+            if (value?.StepElapsedSeconds > 0) phase += $" · {Resources.OfflineMarkers_Elapsed} {value.StepElapsedSeconds}s";
+            OfflineTaskPhase = new StatusItem { Caption = Resources.OfflineMarkers_Phase, StatusText = phase };
+            OfflineTaskUpdated = new StatusItem { Caption = Resources.OfflineMarkers_Updated, StatusText = value?.UpdatedUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "" };
             OfflineTaskResults = new StatusItem { Caption = Resources.OfflineMarkers_Results, StatusText = value == null ? "" :
                 $"{value.Processed}/{value.Total} · {value.Intros}/{value.Credits}" };
             OfflineTaskProblems = new StatusItem { Caption = Resources.OfflineMarkers_Problems, StatusText = value == null ? "" :

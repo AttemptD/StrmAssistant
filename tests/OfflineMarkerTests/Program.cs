@@ -65,6 +65,20 @@ try
     Assert(!cache.TryRead(1,id,out _,out _),"corrupt cache ignored");
 }
 finally{tmp.Delete(true);}
+var progress=new OfflineMarkerProgress{Total=10586};
+Assert(progress.Percent(.35)>0 && progress.Percent(.35)<.01,"large library partial window progress");
+progress.Advance(.7);
+double first=progress.Percent();
+Assert(first>0 && first<.01,"first probe updates before first cohort completes");
+progress.Advance(1); // failed/unavailable episode accounts for one full unit
+Assert(progress.Percent()>first,"failed episode advances estimate");
+double matching=progress.Percent(.05);
+Assert(progress.Percent(0)>=matching,"estimate never moves backwards");
+var small=new OfflineMarkerProgress{Total=4};
+small.Advance(3*.7+1);
+Assert(Math.Abs(small.Percent()-77.5)<.001,"probe and failed units accurately weighted");
+small.Advance(3*.2);small.Advance(3*.1);
+Assert(small.Percent()<100 && small.Percent(completed:true)==100,"100 only when actually finished");
 if(args.Length>0)
 {
     Directory.CreateDirectory(args[0]);

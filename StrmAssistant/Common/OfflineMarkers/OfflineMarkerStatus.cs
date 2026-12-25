@@ -19,6 +19,15 @@ namespace StrmAssistant.Common.OfflineMarkers
         public int Skipped {get;set;}
         public int Failed {get;set;}
         public int Reused {get;set;}
+        public double Percent {get;set;}
+        public int Inspected {get;set;}
+        public int Fingerprinted {get;set;}
+        public string Phase {get;set;}
+        public long? CurrentItemId {get;set;}
+        public int StepCurrent {get;set;}
+        public int StepTotal {get;set;}
+        public int StepElapsedSeconds {get;set;}
+        public DateTimeOffset? UpdatedUtc {get;set;}
     }
     internal static class OfflineMarkerStatusStore
     {

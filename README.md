@@ -2,13 +2,13 @@
 
 ![logo](StrmAssistant/Properties/thumb.png "logo")
 
-[![Download](https://img.shields.io/badge/Release-v1.0.0--beta.1-blue)](https://github.com/AttemptD/StrmAssistant/releases/tag/v1.0.0-beta.1)  [![GPLv3](https://img.shields.io/badge/License-GPLv3-green)](LICENSE)  [English](README.en.md)
+[![Download](https://img.shields.io/badge/Release-v1.0.0--beta.4-blue)](https://github.com/AttemptD/StrmAssistant/releases/tag/v1.0.0-beta.4)  [![GPLv3](https://img.shields.io/badge/License-GPLv3-green)](LICENSE)  [English](README.en.md)
 
 **面向 Emby Server 4.10.3.0 的非官方社区兼容版，免费开源。** 基于 [sjtuross/StrmAssistant](https://github.com/sjtuross/StrmAssistant) 的公开历史社区版（`2b569ae`），保留原作者署名、五个配置标签页和社区功能，新增 DVD / 蓝光 ISO 媒体信息提取。不是官方 Emby 插件或原作者 PRO 版本。
 
 ## 下载与安装
 
-👉 [下载 v1.0.0-beta.1 测试版](https://github.com/AttemptD/StrmAssistant/releases/tag/v1.0.0-beta.1)
+👉 [下载 v1.0.0-beta.4 测试版](https://github.com/AttemptD/StrmAssistant/releases/tag/v1.0.0-beta.4)
 
 1. 停止 Emby Server，备份原插件 DLL、插件配置和数据库；备份 DLL 应放在 `plugins` 目录之外。
 2. 解压下载包，只将 `StrmAssistant.dll` 复制/替换到 Emby 的 `plugins` 目录。Linux 包安装的常见位置：`/var/lib/emby/plugins/`。
@@ -17,7 +17,7 @@
 
 本版本沿用历史插件 ID；不要同时安装原版与此版本。已有配置无需删除。请先备份并验证关键功能后再用于正式库。
 
-## 下一版 v1.0.0-beta.3（测试中，包含 beta.2）
+## v1.0.0-beta.4（公开实验版，包含 beta.2/3）
 
 - ISO 主标题媒体信息独立缓存，原生刷新后自动恢复（不依赖独占提取）；老版缓存按可用的媒体信息升级。
 - 提取任务持久化断点，先未完成、再失败、最后新项；多标题只续提未完成部分。
@@ -25,7 +25,9 @@
 
 - 独立离线片头片尾识别：跨集音频指纹、预览、缺失标记写入、缓存与任务统计。详见 [独立离线识别](docs/offline-markers.md)。
 
-当前公共下载仍为 beta.1；beta.3 为未公开的测试版本。
+- 离线识别新增分阶段进度（准备、逐集片头/片尾、跨集匹配、写入）、三位小数百分比、已检查集数和耗时／超时日志。大型剧集库建议先按库小范围预览。
+
+这是公开预发布版，生产环境仍需验证。
 
 ## 功能
 

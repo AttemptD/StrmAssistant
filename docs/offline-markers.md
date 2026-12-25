@@ -1,8 +1,8 @@
-# 独立离线片头片尾识别（v1.0.0-beta.3 实验功能）
+# 独立离线片头片尾识别（v1.0.0-beta.4 实验功能）
 
 ## 使用
 
-1. 停止 Emby，备份数据库与原插件、配置，把原 DLL 放在插件目录外。安装 beta.3 的 DLL 后重启。
+1. 停止 Emby，备份数据库与原插件、配置，把原 DLL 放在插件目录外。安装 beta.4 的 DLL 后重启。
 2. 控制台 → 插件 → 神医助手 → 片头片尾识别：打开「独立离线片头片尾识别（实验性）」，选择一个测试剧集库。「仅预览」默认开启，初次请保留。仅分析同一季至少三个不同集数的普通视频；资源库留空为全部剧集/混合库，不代表电影参与识别。
 3. 控制台 → 计划任务 → 神医助手 → **Detect Intro and Credits (Offline)**，手动运行。它是独立任务，不是旧的 Extract Intro Fingerprint。无需播放历史。不建议和原生片头扫描、行为识别或元数据刷新同时运行。
 4. 回到片头片尾识别页点击刷新统计，查看已处理/总数、片头/片尾结果、不确定/跳过/失败、本地指纹复用。日志搜索 `OfflineMarkers - candidate` 和 `OfflineMarkers - summary`，候选项只显示内部 ID、时间及总体计数（不公开源地址）。核对实际播放后关闭「仅预览」再运行，写入缺失的 `IntroStart`、`IntroEnd`、`CreditsStart`。没有证据的内容不写入。
@@ -22,3 +22,8 @@
 Enable **Independent offline intro and credits detection (experimental)** in the Intro/Credits tab, choose a test TV library and keep **Preview only** enabled. Run **Detect Intro and Credits (Offline)** under Scheduled Tasks, review the status and `OfflineMarkers - candidate` log entries, then disable preview and rerun only if the candidates are accurate. It fills missing standard markers, not existing ones. At least three distinct episodes must agree; ambiguous, short, truncated, silent, nonterminal or unsupported sources are skipped. Local fingerprint caches are bounded and identity-checked; remote STRM is re-read. No ISO scan, client changes, proprietary component redistribution, or entitlement bypass. Audio-only matching cannot guarantee removal of every credit sequence or preservation of every post-credit scene; production accuracy requires a representative library test.
 
 统计说明：「不确定」统计仍有至少一种缺失标记未获得共识的集数；同一集可以已经识别出片头、但片尾仍不确定，所以它和识别结果不是互斥总和。
+
+## beta.4 进度说明
+- 计划任务页的整数进度可能在超大库中仍四舍五入为 0%；在插件的片头片尾识别页面点击刷新，查看三位小数的估算进度、已检查／总集数／指纹完成集数、当前阶段、条目编号、子进度和服务端最后更新时间。
+- 估算进度按探测 70%、跨集匹配 20%、结果检查/写入 10% 分配，非时间预测；读取时的子进度为解码音频秒数而非网络百分比。遇到慢源每约 15 秒记录已解码时间和实际耗时，即使暂未收到数据，状态仍更新。每个音频窗口最多 120 秒，超时/失败记录并进入下一集，取消任务终止子进程。
+- 千万不要把全库预览当作快速任务。首次扫描远端资源需要读取真实音频，若有上万集可能耗费较长时间与流量。先选择小型测试库；旧有标记不会主动覆盖。本地指纹重复运行可复用；远端不具备可靠内容验证时仍需重新读取。
