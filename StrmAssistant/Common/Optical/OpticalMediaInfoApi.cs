@@ -136,22 +136,38 @@ namespace StrmAssistant.Common.Optical
             catch (Exception e)
             {
                 // Do not expose a signed STRM URL, and do not write empty/fabricated media info.
-                var reason = e is IsoRangeException ? e.Message : e.InnerException is IsoRangeException range ? range.Message : e.GetType().Name;
+                var reason = e is IsoRangeException ? e.Message : e.InnerException is IsoRangeException range ? range.Message : e is OpticalProbeException ? e.Message : e.GetType().Name;
                 _logger.Warn($"ISO MediaInfo - failed: item {item.InternalId}: {reason}");
                 if (Plugin.Instance.DebugMode) _logger.Debug("ISO MediaInfo - failure location: " + e.StackTrace);
                 return false;
             }
         }
 
+        private sealed class OpticalProbeException : IOException
+        { public OpticalProbeException(string message, Exception inner) : base(message, inner) { } }
+
         private async Task<MediaInfo> ProbeTitleAsync(OpticalCatalog catalog, OpticalTitle title, CancellationToken token)
         {
             using var titleStream=catalog.OpenTitle(title);
             await using var endpoint=new OpticalProbeServer(titleStream,title.Kind=="dvdiso"?"vob":"m2ts",token);
-            var media=await _probe.GetMediaInfo(new MediaInfoRequest
+            MediaInfo media;
+            var elapsed = Stopwatch.StartNew();
+            try
             {
-                MediaType=DlnaProfileType.Video,ExtractChapters=false,
-                MediaSource=new MediaSourceInfo{Path=endpoint.Url,Protocol=MediaProtocol.Http,IsRemote=true,Container=title.Kind=="dvdiso"?"mpeg":"mpegts"}
-            },token).ConfigureAwait(false);
+                media=await _probe.GetMediaInfo(new MediaInfoRequest
+                {
+                    MediaType=DlnaProfileType.Video,ExtractChapters=false,
+                    MediaSource=new MediaSourceInfo{Path=endpoint.Url,Protocol=MediaProtocol.Http,IsRemote=true,Container=title.Kind=="dvdiso"?"mpeg":"mpegts"}
+                },token).ConfigureAwait(false);
+            }
+            catch (Exception e) when (!(e is OperationCanceledException))
+            {
+                // Host errors may contain signed URLs or command arguments. Only report safe facts.
+                var cause = endpoint.SourceError;
+                var reason = cause is IsoRangeException range ? range.Message : cause != null ? "source read " + cause.GetType().Name :
+                    e.Message.IndexOf("timeout", StringComparison.OrdinalIgnoreCase) >= 0 || e.Message.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0 ? "ffprobe timed out" : e.GetType().Name;
+                throw new OpticalProbeException($"{reason}; probe requests {endpoint.RequestCount}, bytes served {endpoint.BytesSent}, elapsed {elapsed.Elapsed.TotalSeconds:F1}s", e);
+            }
             token.ThrowIfCancellationRequested();
             if(endpoint.SourceError!=null)throw new IOException("Optical source read failed.",endpoint.SourceError);
             var streams=media?.MediaStreams?.Where(s=>!s.IsExternal&&(s.Type==MediaStreamType.Video||s.Type==MediaStreamType.Audio||s.Type==MediaStreamType.Subtitle)).ToList();

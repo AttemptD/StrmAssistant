@@ -61,6 +61,34 @@ using (var catalog = OpticalCatalog.Open(disc))
     using var denied = await c.GetAsync(new Uri(new Uri(endpoint.Url), "/wrong")); Check(denied.StatusCode == HttpStatusCode.NotFound, "Loopback rejects unknown path");
     using var rangeImage = new HttpRangeImageStream(new Uri(endpoint.Url), CancellationToken.None); rangeImage.Position = 2048; Check(rangeImage.ReadByte() == 34 && rangeImage.Length == 6144, "HTTP ISO reader verifies and reads 206 range");
 }
+// ffprobe can seek using another HTTP connection before releasing an open-ended read.
+// A stalled reader must not block another range; shared seekable source must remain correct.
+var largeBytes = new byte[32 * 1024 * 1024];
+for (int i = 0; i < largeBytes.Length; i += 4096) largeBytes[i] = (byte)(i / 4096 % 251);
+using (var media = new MemoryStream(largeBytes, writable: false))
+await using (var endpoint = new OpticalProbeServer(media, "m2ts", CancellationToken.None))
+{
+    var url = new Uri(endpoint.Url);
+    using var stall = new TcpClient { ReceiveBufferSize = 4096 };
+    await stall.ConnectAsync(url.Host, url.Port);
+    var stream = stall.GetStream();
+    await stream.WriteAsync(Encoding.ASCII.GetBytes($"GET {url.PathAndQuery} HTTP/1.1\r\nHost: {url.Authority}\r\nRange: bytes=0-\r\n\r\n"));
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+    var header = new byte[1024];
+    Check(await stream.ReadAsync(header, deadline.Token) > 0, "large open-ended probe begins streaming");
+    using var client = new HttpClient(new HttpClientHandler { UseProxy = false });
+    async Task<bool> ReadAtAsync(int offset)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, endpoint.Url);
+        req.Headers.Range = new RangeHeaderValue(offset, offset + 4095);
+        using var resp = await client.SendAsync(req, deadline.Token);
+        var bytes = await resp.Content.ReadAsByteArrayAsync(deadline.Token);
+        return resp.StatusCode == HttpStatusCode.PartialContent && bytes.SequenceEqual(largeBytes.Skip(offset).Take(4096));
+    }
+    var seeks = await Task.WhenAll(ReadAtAsync(16 * 1024 * 1024), ReadAtAsync(24 * 1024 * 1024));
+    Check(seeks.All(x=>x), "a stalled open-ended read cannot block independent concurrent ffprobe seeks");
+    Check(endpoint.SourceError == null, "client abandonment is not a source read failure");
+}
 using (var disc=Iso(b=>{
     b.AddFile(@"VIDEO_TS\VIDEO_TS.IFO",Vmgi());b.AddFile(@"VIDEO_TS\VTS_01_0.IFO",DvdIfo(0x04,1,true));b.AddFile(@"VIDEO_TS\VTS_01_1.VOB",new byte[4096]);
     b.AddFile(@"VIDEO_TS\VTS_02_0.IFO",DvdIfo(0x06,1,true));b.AddFile(@"VIDEO_TS\VTS_02_1.VOB",new byte[4096]);
