@@ -1,5 +1,4 @@
-﻿using Microsoft.International.Converters.TraditionalChineseToSimplifiedConverter;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -51,7 +50,7 @@ namespace StrmAssistant.Common
 
         public static string ConvertTraditionalToSimplified(string input)
         {
-            return ChineseConverter.Convert(input, ChineseConversionDirection.TraditionalToSimplified);
+            return OpenCCDictionaryConverter.Convert(input);
         }
 
         public static string GetLanguageByTitle(string input)

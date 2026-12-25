@@ -1,65 +1,45 @@
-# Emby神医助手
-
-> **AttemptD 社区版 1.0（开发中）**：基于上游公开历史 Tab UI 提交 2b569ae，面向 Emby 4.10.3.0。保留公开社区版配置与功能，不包含 PRO。部分依赖内部接口的功能仍需验证，请勿直接用于生产库。详见 [适配记录](docs/emby-4.10-community.md)。
+# 神医助手 · AttemptD 社区兼容版
 
 ![logo](StrmAssistant/Properties/thumb.png "logo")
 
-## [[English]](README.en.md)
+[![Download](https://img.shields.io/badge/Release-v1.0.0--beta.1-blue)](https://github.com/AttemptD/StrmAssistant/releases/tag/v1.0.0-beta.1)  [![GPLv3](https://img.shields.io/badge/License-GPLv3-green)](LICENSE)  [English](README.en.md)
 
-## 用途
+**面向 Emby Server 4.10.3.0 的非官方社区兼容版，免费开源。** 基于 [sjtuross/StrmAssistant](https://github.com/sjtuross/StrmAssistant) 的公开历史社区版（`2b569ae`），保留原作者署名、五个配置标签页和社区功能，新增 DVD / 蓝光 ISO 媒体信息提取。不是官方 Emby 插件或原作者 PRO 版本。
 
-1. 提高首次播放的起播速度
-2. 视频截图预览缩略图增强
-3. 片头片尾探测增强
-4. 自动合并同目录视频为多版本
-5. 独占模式提取媒体信息
-6. 独立的外挂字幕扫描
-7. 自定义刮削备选语言
-8. 使用替代`TMDB`配置
-9. 演职人员增强`TMDB`
-10. 获取原语言海报
-11. 中文搜索增强
-12. 拼音首字母排序
-13. 媒体信息持久化
-14. 支持代理服务器
-15. 支持`TMDB`剧集组刮削
+## 下载与安装
 
-## 安装与使用说明请查看 [Wiki](https://github.com/sjtuross/StrmAssistant/wiki)
+👉 [下载 v1.0.0-beta.1 测试版](https://github.com/AttemptD/StrmAssistant/releases/tag/v1.0.0-beta.1)
 
-## 赞赏
+1. 停止 Emby Server，备份原插件 DLL、插件配置和数据库；备份 DLL 应放在 `plugins` 目录之外。
+2. 解压下载包，只将 `StrmAssistant.dll` 复制/替换到 Emby 的 `plugins` 目录。Linux 包安装的常见位置：`/var/lib/emby/plugins/`。
+3. 启动 Emby，进入「神医助手社区版 · AttemptD」，按需设置。
+4. 在「媒体信息提取」页启用 ISO 原盘提取，先用小型测试库运行「Extract MediaInfo」任务。不要先对整个正式库执行批量任务。
 
-如果这个项目对你有帮助，不妨请我喝杯咖啡。如果你欣赏这个项目，欢迎为它点亮一颗⭐️。感谢你对开源精神的认可与支持！
+本版本沿用历史插件 ID；不要同时安装原版与此版本。已有配置无需删除。请先备份并验证关键功能后再用于正式库。
 
-![donate](donate.png "donate")
+## 功能
 
-## 声明
+| 模块 | 内容 |
+| --- | --- |
+| 媒体信息 | STRM/普通视频探测、独占提取、JSON 持久化、外部字幕扫描 |
+| ISO 原盘（新增） | DVD、蓝光、支持 Range 的 HTTP(S) STRM；枚举多个独立标题及播放列表，提取主标题流信息、章节、语言和独立目录 |
+| 元数据 | 替代刮削语言、TMDB 配置、演职人员增强、原语言海报、拼音排序、剧集组 |
+| 体验 | 多版本合并、片头片尾、截图与缩略图、网络代理等历史社区入口 |
+| 开放接口 | 获取缓存的原盘播放内容目录，供客户端进一步集成 |
 
-本项目为开源项目，与 Emby LLC 没有任何关联，也未获得 Emby LLC 的授权或认可。本项目的目的是为合法购买并安装了 Emby 软件的用户提供额外的功能增强和使用便利。
+部分依赖 Emby 内部接口的历史功能仅完成兼容性检查，不代表生产环境全部验证通过。中文全文搜索（FTS）及其恢复操作在此版本禁用，不会更改 SQLite FTS。繁简转换使用 OpenCC 1.1.9 开源词典，非原微软实现；结果可能略有不同。
 
-### 使用须知
+## 兼容性与限制
 
-1. **合法使用**  
-   本项目仅适用于合法安装和使用 Emby 软件的用户。使用本项目时，用户需自行确保遵守 Emby 软件的服务条款和使用许可协议。
+- 目标 Emby **4.10.3.0**。实际验证为独立 macOS ARM64 / x64 服务器；Linux/Windows 正式环境仍需验证，4.11 beta 未验证。
+- ISO 支持未加密、可读的 DVD/蓝光镜像；不解密受保护光盘、不支持交互菜单。HTTP 源必须支持正确的 206 Range。单次远程读取有 128 MiB / 120 秒预算。
+- 标准 Emby 详情只显示主标题；其他标题存入独立目录/API。AfuseKt 客户端尚未接入该接口。
+- [适配记录](docs/emby-4.10-community.md) · [ISO 说明、测试记录和接口](docs/iso-media-info.md) · [第三方许可与来源](docs/third-party-notices.md)
 
-2. **非商业用途**  
-   本项目完全免费，仅限个人学习、研究和非商业用途。严禁将本项目或其衍生版本用于任何商业用途。
+## 反馈
 
-3. **不包含 Emby 专有组件**  
-   本项目未包含 Emby 软件的任何专有组件（例如：DLL 文件、代码、图标或其他版权资源）。使用本项目不会直接修改或分发 Emby 软件本身。
+请在 [Issues](https://github.com/AttemptD/StrmAssistant/issues) 反馈 Emby 版本、系统平台、插件版本及相关错误日志；不要发布 Token、账号密码或带签名的资源地址。上游一般使用说明请参考 [原项目 Wiki](https://github.com/sjtuross/StrmAssistant/wiki)，旧文档的版本限制可能不同。
 
-4. **功能限制**  
-   本项目不会绕过 Emby 的授权机制、数字版权保护 (DRM)，或以任何方式解锁其付费功能。本项目仅在运行时动态注入代码，且不会篡改 Emby 软件的核心功能。
+## 致谢与许可
 
-5. **用户责任**  
-   用户在使用本项目时，需自行承担遵守相关法律法规的责任。如果用户使用本项目违反了 Emby 的服务条款或相关法律法规，本项目开发者概不负责。
-
-### 免责声明
-
-1. 本项目开发者不对因使用本项目而可能导致的任何直接或间接后果（包括但不限于数据丢失、软件故障或法律纠纷）负责。
-2. 如果认为本项目可能侵犯相关方的合法权益，请与开发者取得联系。
-
-### 星星数
-
-[![Star History Chart](https://api.star-history.com/svg?repos=sjtuross/strmassistant&type=Date)](https://www.star-history.com/#sjtuross/strmassistant&Date)
-
-> AttemptD ISO 扩展：[DVD / 蓝光 ISO 媒体信息提取](docs/iso-media-info.md)，无需挂载原盘，支持 HTTP Range STRM。
+感谢原作者 [sjtuross](https://github.com/sjtuross) 的公开社区版，以及各第三方开源项目。本 fork 遵循仓库 [GPLv3 许可证](LICENSE)，保留上游署名与声明；[历史原版 README](https://github.com/sjtuross/StrmAssistant/blob/2b569ae879e1f7933bdc5ef1fea3b9e9faa66392/README.md) 可查阅原作者说明和赞赏入口。本项目与 Emby LLC 无关联，无其授权或认可，不分发 Emby 专有组件，不绕过授权、DRM 或付费机制。请合法使用并自行备份数据。

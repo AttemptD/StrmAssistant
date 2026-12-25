@@ -46,11 +46,9 @@ namespace StrmAssistant.Mod
         // Keep the legacy configuration intact for rollback.
         public static bool IsSupportedHost()
         {
-            var version = Plugin.Instance.ApplicationHost.ApplicationVersion;
-            return RuntimeInformation.ProcessArchitecture == Architecture.X64
-                && (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-                && (version >= new Version("4.8.3.0") && version < new Version("4.9.0.0") ||
-                    version >= new Version("4.9.0.15") && version <= new Version("4.9.0.48"));
+            // Public 4.10 compatibility builds intentionally omit the legacy native tokenizer.
+            // Neither activation nor restoration may mutate an unvalidated FTS schema.
+            return false;
         }
 
         public EnhanceChineseSearch()

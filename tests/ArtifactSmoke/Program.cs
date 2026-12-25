@@ -48,13 +48,19 @@ Check(plugin.GetCustomAttribute<AssemblyProductAttribute>()?.Product.Contains("A
 var embedded = plugin.GetManifestResourceNames();
 Check(!embedded.Any(n => n.StartsWith("costura.emby.") || n.StartsWith("costura.mediabrowser.") || n.StartsWith("costura.sqlitepcl")),
     "no bundled Emby host assemblies");
-Check(embedded.Any(n => n.Contains("chineseconverter")) && embedded.Any(n => n.Contains("strmassistant.localization")),
-    "converter and localization included");
+Check(!embedded.Any(n => n.Contains("chineseconverter")) && embedded.Any(n => n.Contains("strmassistant.localization")) &&
+      embedded.Contains("StrmAssistant.OpenCC.TSCharacters.txt") && embedded.Contains("StrmAssistant.OpenCC.TSPhrases.txt"),
+    "OpenCC dictionaries and localization included; Microsoft converter excluded");
 Check(embedded.Any(n => n.Contains("zh.") || n.Contains("zh/")) &&
       embedded.Any(n => n.Contains("zh-hant.") || n.Contains("zh-hant/")), "both Chinese satellites included");
 var utility = plugin.GetType("StrmAssistant.Common.LanguageUtility", throwOnError: true);
 var convert = utility.GetMethod("ConvertTraditionalToSimplified");
 Check((string)convert.Invoke(null, new object[] { "臺灣電影" }) == "台湾电影", "traditional Chinese converter");
+Check((string)convert.Invoke(null, new object[] { "一目瞭然，電影與電視。ABC🙂" }) == "一目了然，电影与电视。ABC🙂" &&
+    (string)convert.Invoke(null, new object[] { "" }) == "" && convert.Invoke(null, new object[] { null }) == null,
+    "phrase-aware conversion preserves punctuation, non-Chinese and null/empty input");
+Check(System.Linq.ParallelEnumerable.All(System.Linq.ParallelEnumerable.AsParallel(Enumerable.Range(0, 100)),
+    _ => (string)convert.Invoke(null,new object[]{"繁體中文"}) == "繁体中文"), "concurrent dictionary conversion");
 var localization = Assembly.Load("StrmAssistant.Localization");
 var resourceType = localization.GetType("StrmAssistant.Properties.Resources", throwOnError: true);
 var resources = (ResourceManager)resourceType.GetProperty("ResourceManager").GetValue(null);
@@ -97,8 +103,10 @@ Check(resources.GetString("PluginOptions_EditorTitle_Strm_Assistant", CultureInf
 Check(plugin.GetTypes().Any(t => t.FullName == "StrmAssistant.Plugin"), "plugin type resolves against SDK");
 Check(Directory.GetFiles(temp, "*", SearchOption.AllDirectories).Length == 1, "single DLL distribution");
 Check(embedded.Any(n => n.Contains("0harmony")) && embedded.Any(n => n.Contains("tinypinyin"))
-      && embedded.Any(n => n.Contains("Tokenizer.linux.libsimple.so")) && embedded.Any(n => n.Contains("Tokenizer.win.libsimple.so")),
-    "original community managed extensions and tokenizer resources included");
+      && !embedded.Any(n => n.Contains("libsimple.so")),
+    "community managed extensions included; unvalidated native tokenizer excluded");
+Check(!(bool)plugin.GetType("StrmAssistant.Mod.EnhanceChineseSearch", true).GetMethod("IsSupportedHost").Invoke(null, null),
+    "unvalidated FTS modifications are disabled");
 Check(embedded.Any(n => n.Contains("discutils.udf")) && embedded.Any(n => n.Contains("discutils.iso9660")) &&
       embedded.Any(n => n.Contains("discutils.core")) && embedded.Any(n => n.Contains("discutils.streams")), "managed optical filesystem readers embedded in single DLL");
 var pluginType = plugin.GetType("StrmAssistant.Plugin", true);

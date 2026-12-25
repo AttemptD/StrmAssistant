@@ -27,7 +27,7 @@ dotnet run --project tests/ArtifactSmoke/ArtifactSmoke.csproj -- artifacts/StrmA
 dotnet run --project tests/HostContracts/HostContracts.csproj -- "<official Emby 4.10.3.0 assembly directory>" artifacts/StrmAssistant.dll
 ```
 
-The single DLL embeds original converter, localization, Harmony, TinyPinyin and original tokenizer resources; Emby host DLLs and SQLite host dependencies are excluded. Native tokenizer is original x64 Win/Linux only, not validated for 4.10.
+Historical compatibility builds embedded the original converter and native tokenizer; the public preview replaces the converter with OpenCC dictionary data and omits the unvalidated native binaries. Emby host DLLs and SQLite host dependencies remain excluded. See [third-party notices](third-party-notices.md).
 
 ## Verification (2026-12-24)
 - Release build zero errors and warnings; 17 standalone checks passed.
