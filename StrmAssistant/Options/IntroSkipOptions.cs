@@ -10,6 +10,7 @@ using MediaBrowser.Model.Attributes;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.LocalizationAttributes;
 using StrmAssistant.Common;
+using StrmAssistant.Common.OfflineMarkers;
 using StrmAssistant.Properties;
 using System;
 using System.Collections.Generic;
@@ -24,6 +25,55 @@ namespace StrmAssistant.Options
         [DisplayNameL("PluginOptions_IntroSkipOptions_Intro_Credits_Detection", typeof(Resources))]
         public override string EditorTitle => Resources.PluginOptions_IntroSkipOptions_Intro_Credits_Detection;
         
+        [DisplayNameL("OfflineMarkers_Enable", typeof(Resources))]
+        [DescriptionL("OfflineMarkers_Enable_Description", typeof(Resources))]
+        public bool EnableOfflineMarkers { get; set; } = false;
+
+        [DisplayNameL("OfflineMarkers_Preview", typeof(Resources))]
+        [DescriptionL("OfflineMarkers_Preview_Description", typeof(Resources))]
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public bool OfflinePreviewOnly { get; set; } = true;
+
+        [DisplayNameL("OfflineMarkers_Scope", typeof(Resources))]
+        [DescriptionL("OfflineMarkers_Scope_Description", typeof(Resources))]
+        [EditMultilSelect]
+        [SelectItemsSource(nameof(LibraryList))]
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public string OfflineLibraryScope { get; set; } = string.Empty;
+
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public StatusItem OfflineTaskState { get; set; } = new StatusItem();
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public StatusItem OfflineTaskResults { get; set; } = new StatusItem();
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public StatusItem OfflineTaskProblems { get; set; } = new StatusItem();
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public StatusItem OfflineTaskCache { get; set; } = new StatusItem();
+        [VisibleCondition(nameof(EnableOfflineMarkers), SimpleCondition.IsTrue)]
+        public ButtonItem RefreshOfflineStatistics { get; set; } = new ButtonItem { Icon = IconNames.refresh, Data1 = "RefreshOfflineStatistics" };
+
+        internal void ClearOfflineStatistics()
+        {
+            OfflineTaskState = new StatusItem(); OfflineTaskResults = new StatusItem(); OfflineTaskProblems = new StatusItem(); OfflineTaskCache = new StatusItem();
+            RefreshOfflineStatistics = new ButtonItem { Icon = IconNames.refresh, Data1 = "RefreshOfflineStatistics" };
+        }
+        internal void UpdateOfflineStatistics()
+        {
+            var value = OfflineMarkerStatusStore.Get();
+            string state = value == null ? Resources.QueueStatus_NotRun : value.State == "running" ? Resources.QueueStatus_Running :
+                value.State == "cancelled" ? Resources.QueueStatus_Cancelled : value.State == "interrupted" ? Resources.QueueStatus_Interrupted :
+                value.State == "completed" ? Resources.QueueStatus_Completed : Resources.OfflineMarkers_Failed;
+            if (value != null) state += " · " + (value.Preview ? Resources.OfflineMarkers_Preview : Resources.OfflineMarkers_Write);
+            OfflineTaskState = new StatusItem { Caption = Resources.OfflineMarkers_Stats, StatusText = state,
+                Status = value?.State == "running" ? ItemStatus.InProgress : value?.State == "completed" ? ItemStatus.Succeeded : value == null ? ItemStatus.None : ItemStatus.Warning };
+            OfflineTaskResults = new StatusItem { Caption = Resources.OfflineMarkers_Results, StatusText = value == null ? "" :
+                $"{value.Processed}/{value.Total} · {value.Intros}/{value.Credits}" };
+            OfflineTaskProblems = new StatusItem { Caption = Resources.OfflineMarkers_Problems, StatusText = value == null ? "" :
+                $"{value.Uncertain}/{value.Skipped}/{value.Failed}", Status = value?.Failed > 0 ? ItemStatus.Warning : ItemStatus.None };
+            OfflineTaskCache = new StatusItem { Caption = Resources.OfflineMarkers_Cache, StatusText = value == null ? "" : value.Reused.ToString() };
+            RefreshOfflineStatistics = new ButtonItem { Caption = Resources.QueueStatus_Refresh, Icon = IconNames.refresh, Data1 = "RefreshOfflineStatistics" };
+        }
+
         [DisplayNameL("IntroSkipOptions_UnlockIntroSkip_Built_in_Intro_Skip_Enhanced", typeof(Resources))]
         [DescriptionL("IntroSkipOptions_UnlockIntroSkip_Unlock_Strm_support_for_built_in_intro_skip_detection", typeof(Resources))]
         [Required]

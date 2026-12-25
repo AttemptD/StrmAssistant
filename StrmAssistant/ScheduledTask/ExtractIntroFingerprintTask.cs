@@ -30,6 +30,16 @@ namespace StrmAssistant.ScheduledTask
 
         public async Task Execute(CancellationToken cancellationToken, IProgress<double> progress)
         {
+            if (!OfflineIntroCreditsTask.MarkerTaskGate.Wait(0))
+            {
+                _logger.Warn("IntroFingerprintExtract - another marker task already running");
+                return;
+            }
+            try { await ExecuteCore(cancellationToken, progress).ConfigureAwait(false); }
+            finally { IsRunning = false; OfflineIntroCreditsTask.MarkerTaskGate.Release(); }
+        }
+        private async Task ExecuteCore(CancellationToken cancellationToken, IProgress<double> progress)
+        {
             _logger.Info("IntroFingerprintExtract - Scheduled Task Execute");
             
             var unlockIntroSkip = Plugin.Instance.IntroSkipStore.GetOptions().UnlockIntroSkip;

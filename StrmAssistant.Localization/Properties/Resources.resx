@@ -763,4 +763,43 @@
   <data name="QueueStatus_Problems" xml:space="preserve"><value>Failed / incomplete (retry on next run)</value></data>
   <data name="QueueStatus_Order" xml:space="preserve"><value>Resumed / retried / new candidates</value></data>
   <data name="QueueStatus_Refresh" xml:space="preserve"><value>Refresh extraction statistics</value></data>
+  <data name="OfflineMarkers_Enable" xml:space="preserve">
+    <value>Independent offline intro and credits detection (experimental)</value>
+  </data>
+  <data name="OfflineMarkers_Enable_Description" xml:space="preserve">
+    <value>Run Detect Intro and Credits (Offline) manually. Compares head/tail audio across at least three episodes, without playback history. Only fills missing markers; ISO is skipped.</value>
+  </data>
+  <data name="OfflineMarkers_Preview" xml:space="preserve">
+    <value>Preview only (do not save markers)</value>
+  </data>
+  <data name="OfflineMarkers_Preview_Description" xml:space="preserve">
+    <value>Review candidate times and summary in the server log before disabling this. Uncertain or conflicting matches are skipped.</value>
+  </data>
+  <data name="OfflineMarkers_Scope" xml:space="preserve">
+    <value>Offline detection library scope</value>
+  </data>
+  <data name="OfflineMarkers_Scope_Description" xml:space="preserve">
+    <value>Blank includes all TV/mixed libraries. Select a small test library first.</value>
+  </data>
+  <data name="OfflineMarkerTask_Description" xml:space="preserve">
+    <value>Finds recurring intros and endings across episodes; saves only high-confidence missing markers when preview is off.</value>
+  </data>
+  <data name="OfflineMarkers_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="OfflineMarkers_Write" xml:space="preserve">
+    <value>Write missing markers</value>
+  </data>
+  <data name="OfflineMarkers_Stats" xml:space="preserve">
+    <value>Offline detection status</value>
+  </data>
+  <data name="OfflineMarkers_Results" xml:space="preserve">
+    <value>Processed/total · intro/credits results</value>
+  </data>
+  <data name="OfflineMarkers_Problems" xml:space="preserve">
+    <value>Uncertain/skipped/failed episodes</value>
+  </data>
+  <data name="OfflineMarkers_Cache" xml:space="preserve">
+    <value>Local fingerprint cache reused</value>
+  </data>
 </root>

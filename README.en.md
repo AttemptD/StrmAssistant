@@ -14,13 +14,15 @@ An unofficial, free and open-source compatibility fork for **Emby Server 4.10.3.
 
 The plugin ID is retained: install only one edition. Existing settings are preserved. This is a public preview, not a production-certified release.
 
-## Next preview v1.0.0-beta.2 (in testing)
+## Next preview v1.0.0-beta.3 (in testing; includes beta.2)
 
 - Identity-checked native ISO metadata recovery after Emby refreshes, independently of exclusive extraction.
 - Durable extraction queue, prioritizing unfinished and failed items; resume incomplete optical titles only.
 - Read-only extraction statistics in the MediaInfo tab and an authenticated administrator endpoint. See [queue and statistics](docs/mediainfo-task-queue.md).
 
-The public download is still beta.1; beta.2 is undergoing verification and has not been published.
+- Independent offline intro/credits detection, with cross-episode audio fingerprints, preview, missing-marker writes, local cache and task statistics. See [offline markers](docs/offline-markers.md).
+
+The public download is still beta.1; beta.3 is a private test build.
 
 ## Highlights
 

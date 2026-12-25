@@ -156,13 +156,13 @@ namespace StrmAssistant.Common
 
         public void UpdateLibraryPathsInScope(string currentScope)
         {
-            var validLibraryIds = GetValidLibraryIds(currentScope);
+            var configuredIds = (currentScope ?? string.Empty).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(id=>id.Trim()).ToArray();
 
             var libraries = _libraryManager.GetVirtualFolders()
                 .Where(f => f.LibraryOptions.EnableMarkerDetection &&
                             (f.CollectionType == CollectionType.TvShows.ToString() || f.CollectionType is null) &&
-                            (!validLibraryIds.Any() || validLibraryIds.All(id => id == "-1") ||
-                             validLibraryIds.Contains(f.Id)))
+                            (configuredIds.Length == 0 || configuredIds.All(id => id == "-1") ||
+                             configuredIds.Contains(f.Id) || configuredIds.Contains(f.ItemId)))
                 .ToList();
 
             LibraryPathsInScope = libraries.SelectMany(l => l.Locations)
@@ -205,6 +205,7 @@ namespace StrmAssistant.Common
 
         public long[] GetAllFavoriteSeasons()
         {
+            if (!LibraryPathsInScope.Any()) return Array.Empty<long>();
             var favorites = LibraryApi.AllUsers.Select(e => e.Key)
                 .SelectMany(u => _libraryManager.GetItemList(new InternalItemsQuery
                 {
@@ -314,10 +315,8 @@ namespace StrmAssistant.Common
             }
             else
             {
-                if (LibraryPathsInScope.Any())
-                {
-                    itemsFingerprintQuery.PathStartsWithAny = LibraryPathsInScope.ToArray();
-                }
+                if (!LibraryPathsInScope.Any()) return new List<Episode>();
+                itemsFingerprintQuery.PathStartsWithAny = LibraryPathsInScope.ToArray();
 
                 var blackListSeasons = GetAllBlacklistSeasons();
                 if (blackListSeasons.Any())
@@ -342,7 +341,7 @@ namespace StrmAssistant.Common
                 .Where(f => (f.CollectionType == CollectionType.TvShows.ToString() || f.CollectionType is null) &&
                             f.LibraryOptions.EnableMarkerDetection)
                 .ToList();
-            var librariesSelected = librariesWithMarkerDetection.Where(f => libraryIds.Contains(f.Id)).ToList();
+            var librariesSelected = librariesWithMarkerDetection.Where(f => libraryIds.Contains(f.Id) || libraryIds.Contains(f.ItemId)).ToList();
 
             _logger.Info("IntroFingerprintExtract - LibraryScope: " + (!librariesWithMarkerDetection.Any()
                 ? "NONE"
@@ -350,6 +349,9 @@ namespace StrmAssistant.Common
                     (libraryIds.Contains("-1")
                         ? new[] { Resources.Favorites }.Concat(librariesSelected.Select(l => l.Name))
                         : librariesSelected.Select(l => l.Name)).DefaultIfEmpty("ALL"))));
+
+            if (!librariesWithMarkerDetection.Any() || (libraryIds.Length > 0 && !libraryIds.Contains("-1") && !librariesSelected.Any()))
+                return new List<Episode>();
 
             var introDetectionFingerprintMinutes =
                 Plugin.Instance.IntroSkipStore.GetOptions().IntroDetectionFingerprintMinutes;
@@ -366,16 +368,14 @@ namespace StrmAssistant.Common
                 HasAudioStream = true
             };
 
-            if (libraryIds.All(i => i == "-1"))
+            if (libraryIds.Length > 0 && libraryIds.All(i => i == "-1"))
             {
                 itemsFingerprintQuery.ParentIds = GetAllFavoriteSeasons().DefaultIfEmpty(-1).ToArray();
             }
             else
             {
-                if (LibraryPathsInScope.Any())
-                {
-                    itemsFingerprintQuery.PathStartsWithAny = LibraryPathsInScope.ToArray();
-                }
+                if (!LibraryPathsInScope.Any()) return new List<Episode>();
+                itemsFingerprintQuery.PathStartsWithAny = LibraryPathsInScope.ToArray();
 
                 var blackListSeasons = GetAllBlacklistSeasons();
                 if (blackListSeasons.Any())

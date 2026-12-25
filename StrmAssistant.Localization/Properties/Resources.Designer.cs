@@ -24,6 +24,22 @@ namespace StrmAssistant.Properties {
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     public class Resources {
         
+        public static string OfflineMarkers_Enable => ResourceManager.GetString("OfflineMarkers_Enable", resourceCulture);
+        public static string OfflineMarkers_Enable_Description => ResourceManager.GetString("OfflineMarkers_Enable_Description", resourceCulture);
+        public static string OfflineMarkers_Preview => ResourceManager.GetString("OfflineMarkers_Preview", resourceCulture);
+        public static string OfflineMarkers_Preview_Description => ResourceManager.GetString("OfflineMarkers_Preview_Description", resourceCulture);
+        public static string OfflineMarkers_Scope => ResourceManager.GetString("OfflineMarkers_Scope", resourceCulture);
+        public static string OfflineMarkers_Scope_Description => ResourceManager.GetString("OfflineMarkers_Scope_Description", resourceCulture);
+        public static string OfflineMarkerTask_Description => ResourceManager.GetString("OfflineMarkerTask_Description", resourceCulture);
+
+        public static string OfflineMarkers_Failed => ResourceManager.GetString("OfflineMarkers_Failed", resourceCulture);
+        public static string OfflineMarkers_Write => ResourceManager.GetString("OfflineMarkers_Write", resourceCulture);
+        public static string OfflineMarkers_Stats => ResourceManager.GetString("OfflineMarkers_Stats", resourceCulture);
+        public static string OfflineMarkers_Results => ResourceManager.GetString("OfflineMarkers_Results", resourceCulture);
+        public static string OfflineMarkers_Problems => ResourceManager.GetString("OfflineMarkers_Problems", resourceCulture);
+
+        public static string OfflineMarkers_Cache => ResourceManager.GetString("OfflineMarkers_Cache", resourceCulture);
+
         private static global::System.Resources.ResourceManager resourceMan;
         
         private static global::System.Globalization.CultureInfo resourceCulture;

@@ -676,4 +676,43 @@
   <data name="QueueStatus_Problems" xml:space="preserve"><value>失败 / 未完整（下次重试）</value></data>
   <data name="QueueStatus_Order" xml:space="preserve"><value>继续上次 / 重试 / 新任务</value></data>
   <data name="QueueStatus_Refresh" xml:space="preserve"><value>刷新提取统计</value></data>
+  <data name="OfflineMarkers_Enable" xml:space="preserve">
+    <value>独立离线片头片尾识别（实验性）</value>
+  </data>
+  <data name="OfflineMarkers_Enable_Description" xml:space="preserve">
+    <value>手动执行 Detect Intro and Credits (Offline) 任务。至少三集比较首尾音频，无需播放历史；只补缺失标记，跳过 ISO。</value>
+  </data>
+  <data name="OfflineMarkers_Preview" xml:space="preserve">
+    <value>仅预览（不写入标记）</value>
+  </data>
+  <data name="OfflineMarkers_Preview_Description" xml:space="preserve">
+    <value>先从服务端日志检查候选时间及统计，再关闭此开关。低置信度或冲突结果跳过。</value>
+  </data>
+  <data name="OfflineMarkers_Scope" xml:space="preserve">
+    <value>离线识别资源库范围</value>
+  </data>
+  <data name="OfflineMarkers_Scope_Description" xml:space="preserve">
+    <value>留空为全部剧集或混合资源库。建议先选择一个小型测试库。</value>
+  </data>
+  <data name="OfflineMarkerTask_Description" xml:space="preserve">
+    <value>跨集寻找重复片头片尾；关闭预览后，仅保存高置信度的缺失标记。</value>
+  </data>
+  <data name="OfflineMarkers_Failed" xml:space="preserve">
+    <value>失败</value>
+  </data>
+  <data name="OfflineMarkers_Write" xml:space="preserve">
+    <value>写入缺失标记</value>
+  </data>
+  <data name="OfflineMarkers_Stats" xml:space="preserve">
+    <value>离线识别任务状态</value>
+  </data>
+  <data name="OfflineMarkers_Results" xml:space="preserve">
+    <value>已处理/总数 · 片头/片尾结果</value>
+  </data>
+  <data name="OfflineMarkers_Problems" xml:space="preserve">
+    <value>不确定/跳过/失败集数</value>
+  </data>
+  <data name="OfflineMarkers_Cache" xml:space="preserve">
+    <value>复用本地指纹集数</value>
+  </data>
 </root>

@@ -25,6 +25,7 @@ namespace StrmAssistant.Options.View
             _store = store;
             ContentData = store.GetOptions();
             IntroSkipOptions.Initialize(libraryManager);
+            IntroSkipOptions.UpdateOfflineStatistics();
         }
 
         public IntroSkipOptions IntroSkipOptions => ContentData as IntroSkipOptions;
@@ -36,7 +37,9 @@ namespace StrmAssistant.Options.View
                 options.ValidateOrThrow();
             }
 
-            _store.SetOptions(IntroSkipOptions);
+            IntroSkipOptions.ClearOfflineStatistics();
+            try { _store.SetOptions(IntroSkipOptions); }
+            finally { IntroSkipOptions.UpdateOfflineStatistics(); }
             return base.OnSaveCommand(itemId, commandId, data);
         }
 
@@ -44,6 +47,10 @@ namespace StrmAssistant.Options.View
         {
             switch (commandId)
             {
+                case "RefreshOfflineStatistics":
+                    IntroSkipOptions.UpdateOfflineStatistics();
+                    RaiseUIViewInfoChanged();
+                    return Task.FromResult<IPluginUIView>(this);
                 case "ClearIntroCreditsMarkers":
                     Task.Run(HandleClearIntroButton).FireAndForget(Plugin.Instance.Logger);
                     return Task.FromResult<IPluginUIView>(this);
